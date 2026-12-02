@@ -138,12 +138,14 @@ def _native_factory():
     return NativeTable
 
 
-def capture_table(initial, *, assets, seed=0, interchangeable=(), offsets_xy=None, frame_sink=None):
+def capture_table(initial, *, assets, seed=0, interchangeable=(), offsets_xy=None, frame_sink=None,
+                  scene_factory=None):
     """Fit a reference to a rendered observation, refusing incomplete or ambiguous layouts."""
     layout = _initial_slots(initial)
     offsets = _offsets(seed, offsets_xy)
     started = perf_counter()
-    with _native_factory()(assets, layout, offsets_xy=offsets) as sim:
+    factory = _native_factory() if scene_factory is None else scene_factory
+    with factory(assets, layout, offsets_xy=offsets) as sim:
         observation = sim.observe()
         if frame_sink is not None:
             frame_sink(sim.last_frame)
@@ -152,7 +154,8 @@ def capture_table(initial, *, assets, seed=0, interchangeable=(), offsets_xy=Non
                 capture_wall_ms=(perf_counter() - started)*1000)
 
 
-def run_table_case(reference, initial, *, assets, seed=0, offsets_xy=None, frame_sink=None):
+def run_table_case(reference, initial, *, assets, seed=0, offsets_xy=None, frame_sink=None,
+                   scene_factory=None):
     """Execute one no-retry episode in one persistent native scene, reobserving after moves."""
     approved = validate_reference(reference)
     layout = _initial_slots(initial)
@@ -169,7 +172,8 @@ def run_table_case(reference, initial, *, assets, seed=0, offsets_xy=None, frame
                   timing_scope="Wall clock from local run after input validation through scene setup, RGB observation, planning and native actuation. Excludes historical reference capture, process startup and UI transport.")
     seen = set()
     try:
-        with _native_factory()(assets, layout, offsets_xy=offsets) as sim:
+        factory = _native_factory() if scene_factory is None else scene_factory
+        with factory(assets, layout, offsets_xy=offsets) as sim:
             result["setup_wall_ms"] = elapsed()
             while True:
                 observation = sim.observe()

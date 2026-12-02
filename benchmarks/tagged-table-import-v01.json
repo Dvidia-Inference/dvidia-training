@@ -1,0 +1,86 @@
+{
+  "schema": "dvidia.table-tag-import-benchmark/v1",
+  "scope": "Repeated local file read, decode, tag detection, registration, layout validation and hashing.",
+  "survey_sha256": "04b22d6e82cd13686f075798cd6c9a460fb24af82c9a6329143bd2c85ec4afad",
+  "source": "synthetic_fixture",
+  "platform": [
+    "Darwin",
+    "25.5.0",
+    "arm64"
+  ],
+  "python": "3.12.9",
+  "opencv": "5.0.0",
+  "opencv_threads": 10,
+  "logical_cpu_count_opencv": 10,
+  "image_size_px": [
+    960,
+    720
+  ],
+  "unique_images": [
+    {
+      "image": "reference.png",
+      "image_sha256": "bf4eadd145c3a0e59d7509e9ff27e83839e69535dd6c6aa15d9732aaa9d0f2c8",
+      "max_cube_center_error_mm": 0.32397448231312287,
+      "held_out_max_corner_error": {
+        "max_mm": 0.3427679992914026,
+        "max_px": 0.6547736309094979
+      }
+    },
+    {
+      "image": "example.png",
+      "image_sha256": "af0b637d63b6e0afc1c3368d7ed8278f51ca54ec9d24cd7ea22eee92281dc656",
+      "max_cube_center_error_mm": 0.1593467439930028,
+      "held_out_max_corner_error": {
+        "max_mm": 0.36441576241551177,
+        "max_px": 0.6816674867523419
+      }
+    }
+  ],
+  "warmups": 2,
+  "timed_calls": 40,
+  "capture_age_ms": null,
+  "median_ms": 2.351375,
+  "p95_ms": 2.7485705,
+  "wall_ms": [
+    2.747958,
+    2.58025,
+    2.563166,
+    2.582958,
+    2.931917,
+    2.760208,
+    2.690208,
+    2.626666,
+    2.637791,
+    2.550916,
+    2.481375,
+    2.556542,
+    2.475042,
+    2.540667,
+    2.418125,
+    2.46975,
+    2.381958,
+    2.666,
+    2.389,
+    2.210458,
+    2.228875,
+    2.160166,
+    2.198417,
+    2.14875,
+    2.319916,
+    2.162792,
+    2.066791,
+    2.163625,
+    2.1575,
+    2.21,
+    2.501334,
+    2.236584,
+    2.209083,
+    2.2165,
+    2.180625,
+    2.142834,
+    2.121208,
+    2.140917,
+    2.080083,
+    2.320792
+  ]
+}

@@ -2,6 +2,7 @@
 from copy import deepcopy
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -51,6 +52,26 @@ class WorkspaceCalibrationTests(unittest.TestCase):
                     np.testing.assert_allclose(survey.errors_mm(stale, observed, survey.CHECK),
                                                measured["stale_held_out_mm"], atol=1e-7, rtol=0)
                     self.assertGreater(min(measured["stale_held_out_mm"]), survey.MAX_RESIDUAL_M * 1000.)
+
+    def test_portable_focal_length_preserves_only_two_historical_pairs(self):
+        data = saved("nominal")
+        frozen = data["intrinsics"]
+        self.assertEqual(survey.intrinsics(), frozen)
+        upper = math.nextafter(frozen["fx"], math.inf)
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "portable.json"
+            for focal in (frozen["fx"], upper):
+                expected = dict(frozen, fx=focal, fy=focal)
+                path.write_text(json.dumps(dict(data, intrinsics=expected)))
+                self.assertEqual(survey.load_workspace_calibration(path)["intrinsics"], expected)
+            wider = math.nextafter(upper, math.inf)
+            for invalid in (dict(frozen, fx=upper), dict(frozen, fx=wider, fy=wider),
+                            dict(frozen, fx=290., fy=290.), dict(frozen, cx=159.),
+                            dict(frozen, fx=str(upper), fy=str(upper)), None):
+                with self.subTest(intrinsics=invalid):
+                    path.write_text(json.dumps(dict(data, intrinsics=invalid)))
+                    with self.assertRaisesRegex(ValueError, "intrinsics"):
+                        survey.load_workspace_calibration(path)
 
     def test_withheld_points_do_not_change_fit_but_can_refuse_it(self):
         observed = saved("nominal")["observations"]

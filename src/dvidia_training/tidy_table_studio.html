@@ -42,23 +42,31 @@ code,pre{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}pre{white-s
 <h1>Table memory</h1>
 <p class="intro">Show PiPER where three blocks belong. Change the setup and see which moves it can finish.</p>
 <section aria-labelledby="layout-title">
-<div class="controls"><h2 id="layout-title">Table setup</h2><label>Arrangement <select id="preset" disabled><option value="home">A · B · C</option><option value="swap">Swap A and B</option><option value="cycle">Cycle all three</option><option value="buffer">C in buffer</option><option value="custom" disabled>Custom</option></select></label></div>
+<div class="controls"><h2 id="layout-title">Table setup</h2><label>Source <select id="source" disabled><option value="layout">Simulated layout</option><option value="photo">Tagged table photo</option></select></label></div>
+<div id="layout-input">
+<label>Arrangement <select id="preset" disabled><option value="home">A · B · C</option><option value="swap">Swap A and B</option><option value="cycle">Cycle all three</option><option value="buffer">C in buffer</option><option value="custom" disabled>Custom</option></select></label>
 <div class="board" id="board" aria-label="Selected starting zones"></div>
 <details><summary>Set individual blocks</summary><div class="grid" id="positions"></div></details>
 <p class="hint">Each action starts a fresh local MuJoCo simulation in this layout. The camera observes the blocks after they settle.</p>
+</div>
+<div id="photo-input" hidden>
+<label for="photo-path">Photo on this computer</label><input id="photo-path" type="text" spellcheck="false" placeholder="/path/to/table.png">
+<label for="survey-path">Table survey file</label><input id="survey-path" type="text" spellcheck="false" placeholder="/path/to/survey.json">
+<p class="hint">Use a photo of the surveyed tags and three marked blocks. Remember saves the observed zones. Tidy places the observed blocks in the simulator and runs PiPER there.</p>
+</div>
 </section>
 <section aria-labelledby="reference-title">
 <h2 id="reference-title">Tidy reference</h2>
 <p id="reference-text">Loading the saved reference…</p>
 <div class="views" id="views" hidden>
-<figure id="ref-view" hidden><img id="ref-image" alt="Top-down simulated RGB image of the remembered blocks"><figcaption>Remembered camera view</figcaption></figure>
+<figure id="ref-view" hidden><img id="ref-image" alt="Camera view of the remembered blocks"><figcaption>Remembered camera view</figcaption></figure>
 <figure id="first-view" hidden><img id="first-image" alt="Top-down RGB image of the starting layout from the latest run"><figcaption>First camera check</figcaption></figure>
 <figure id="run-view" hidden><img id="run-image" alt="Top-down simulated RGB image from the last arrangement check"><figcaption>Last camera check</figcaption></figure></div>
 <div class="controls"><label class="rule"><input type="checkbox" id="exchange" disabled>Allow A and B to trade places</label>
 <button class="primary" type="button" id="remember" disabled>Remember this table</button></div>
 </section>
 <section aria-labelledby="run-title">
-<div class="controls"><h2 id="run-title">PiPER simulation</h2><button class="primary" type="button" id="tidy" disabled>Tidy this table</button></div>
+<div class="controls"><h2 id="run-title">PiPER simulation</h2><div class="grid"><button type="button" id="preview" disabled>Preview moves</button><button class="primary" type="button" id="tidy" disabled>Tidy this table</button></div></div>
 <p class="status" role="status" aria-live="polite" id="status">Connecting to local Studio…</p>
 <p class="alert" role="alert" id="error" hidden></p>
 <div id="outcome" hidden><p id="run-summary"></p><dl id="metrics"></dl><p id="last-observation"></p><ol id="move-list" aria-label="Attempted PiPER moves"></ol><details><summary>Run record</summary><pre id="record"></pre></details></div>
@@ -112,9 +120,17 @@ function draw() {
 }
 function controls() {
   const off = pending || !connected;
+  const photo = byId('source').value === 'photo';
+  const validPhoto = Boolean(byId('photo-path').value.trim() && byId('survey-path').value.trim());
+  byId('source').disabled = off;
+  byId('layout-input').hidden = photo;
+  byId('photo-input').hidden = !photo;
+  byId('photo-path').disabled = off;
+  byId('survey-path').disabled = off;
   for (const el of [...Object.values(choices),byId('assets'),byId('preset'),byId('exchange')]) el.disabled = off;
-  byId('remember').disabled = off || Object.values(layout).includes('buffer') || !byId('assets').value.trim();
-  byId('tidy').disabled = off || !saved || !byId('assets').value.trim();
+  byId('remember').disabled = off || (photo ? !validPhoto : Object.values(layout).includes('buffer') || !byId('assets').value.trim());
+  byId('tidy').disabled = off || !saved || !byId('assets').value.trim() || (photo && !validPhoto);
+  byId('preview').disabled = off || !saved || (photo && !validPhoto);
 }
 function changed() {
   touched = true; showFrame('run', null); byId('outcome').hidden = true; byId('error').hidden = true;
@@ -125,10 +141,12 @@ byId('preset').addEventListener('change', () => {
   layout = Object.fromEntries(objects.map((obj, i) => [obj, layouts[byId('preset').value][i]])); changed();
 });
 byId('assets').addEventListener('input', controls);
+byId('source').addEventListener('change', changed);
+for (const id of ['photo-path','survey-path']) byId(id).addEventListener('input', changed);
 function referenceText() {
   if (!saved) return 'Choose an arrangement that you want PiPER to remember. Leave the buffer free.';
   const observed = saved.capture.observation;
-  return objects.map(obj => obj + ' in ' + observed[obj]).join(' · ') +
+  return (saved.photo_intake ? 'From the tagged photo · ' : '') + objects.map(obj => obj + ' in ' + observed[obj]).join(' · ') +
          (saved.allow_exchange ? '. A and B may trade places.' : '. Each block has its own zone.');
 }
 function showFrame(kind, record) {
@@ -142,6 +160,23 @@ function showFrame(kind, record) {
   } else image.removeAttribute('src');
   byId('views').hidden = byId('ref-view').hidden && byId('first-view').hidden && byId('run-view').hidden;
 }
+function showPreview(preview) {
+  showFrame('run', null);
+  const moves = preview.plan.moves;
+  byId('run-summary').textContent = moves.length ? 'Preview · ' + moves.length + ' planned ' +
+    (moves.length === 1 ? 'move' : 'moves') + '. The simulation has not run.' : 'Preview · Already tidy. No moves planned.';
+  byId('metrics').replaceChildren();
+  byId('last-observation').textContent = objects.map(obj => obj + ' in ' + preview.layout[obj]).join(' · ');
+  const list = byId('move-list');
+  list.replaceChildren();
+  for (const move of moves) {
+    const row = document.createElement('li');
+    row.textContent = move.object + ' from ' + move.from + ' to ' + move.to;
+    list.append(row);
+  }
+  byId('record').textContent = JSON.stringify(preview, null, 2);
+  byId('outcome').hidden = false;
+}
 function showResult(run) {
   showFrame('run', run);
   const result = run.result;
@@ -153,8 +188,11 @@ function showResult(run) {
   const milliseconds = (value, fallback = 'Unavailable') => Number.isFinite(value) ? value.toFixed(1) + ' ms' : fallback;
   const motion = {unavailable:'Measurement unavailable', threshold_not_reached:'Motion threshold not reached',
     no_move_requested:'No move requested'}[result.motion_observation] || 'No measured motion';
-  for (const [name, value] of [['Time to first arm motion', milliseconds(result.time_to_first_move_ms, motion)],
-      ['First decision', milliseconds(result.first_decision_ms)], ['Total wall time', milliseconds(result.elapsed_wall_ms)]]) {
+  const timings = [['First simulated arm motion', milliseconds(result.time_to_first_move_ms, motion)],
+      ['First decision', milliseconds(result.first_decision_ms)], ['Simulation wall time', milliseconds(result.elapsed_wall_ms)]];
+  if (run.photo_intake) timings.unshift(['Photo to simulation input', milliseconds(run.photo_intake.import_wall_ms)],
+    ['Photo to first simulated motion', milliseconds(run.photo_intake.file_to_first_motion_ms, motion)]);
+  for (const [name, value] of timings) {
     const group = document.createElement('div'); const dt = document.createElement('dt'); const dd = document.createElement('dd');
     dt.textContent = name; dd.textContent = value; group.append(dt, dd); metrics.append(group);
   }
@@ -203,10 +241,14 @@ async function refresh() {
     if (state.error) errorMessage(state.error);
     else if (pending) {
       byId('status').textContent = state.other_busy ? 'Waiting for the other Studio job.' :
-        (state.operation === 'remember' ? 'Observing the reference table…' : 'Observing the table and running PiPER…');
+        ({remember:'Observing the reference table…',preview:'Reading the arrangement and planning moves…',tidy:'Observing the table and running PiPER…'}[state.operation] || 'Working…');
     } else {
-      byId('status').textContent = saved ? 'Reference saved locally. Choose a layout to test.' : 'Remember an arrangement to start.';
-      if ((!touched || active) && state.run) showResult(state.run);
+      byId('status').textContent = saved ? 'Reference saved locally.' : 'Remember an arrangement to start.';
+      if (!touched || active) {
+        if (state.operation === 'preview' && state.preview) showPreview(state.preview);
+        else if (state.run) showResult(state.run);
+        else if (state.preview) showPreview(state.preview);
+      }
     }
     if (pending) window.setTimeout(refresh, 450);
     else active = false;
@@ -214,14 +256,18 @@ async function refresh() {
   controls();
 }
 async function act(kind) {
-  const body = {layout:{...layout}, assets:byId('assets').value.trim()};
+  const body = {assets:byId('assets').value.trim()};
+  if (byId('source').value === 'photo') {
+    body.photo = {image:byId('photo-path').value.trim(), survey:byId('survey-path').value.trim()};
+  } else body.layout = {...layout};
   if (kind === 'remember') body.allow_exchange = byId('exchange').checked; else body.reference_id = saved.id;
   pending = true; active = true; controls(); byId('outcome').hidden = true; byId('error').hidden = true;
-  showFrame('run', null); byId('status').textContent = 'Starting simulation…';
+  showFrame('run', null); byId('status').textContent = kind === 'tidy' ? 'Starting simulation…' : 'Reading the table…';
   try { await request(kind, body); await refresh(); }
   catch (error) { pending = false; active = false; errorMessage(error.message); controls(); }
 }
 byId('remember').onclick = () => act('remember');
+byId('preview').onclick = () => act('preview');
 byId('tidy').onclick = () => act('tidy');
 draw(); refresh();
 </script>

@@ -134,7 +134,10 @@ class TrainingStudioServer(ThreadingHTTPServer):
 
     def server_close(self):
         super().server_close()
-        self.pool.shutdown(wait=True, cancel_futures=True)
+        try:
+            self.table.close()
+        finally:
+            self.pool.shutdown(wait=True, cancel_futures=True)
 
     def _fail(self, message):
         self.prepared = None
@@ -389,7 +392,7 @@ class TrainingStudioHandler(BaseHTTPRequestHandler):
                 source, online, seed = self.train_request()
                 kind = 'prepare' if self.path == '/api/prepare' else 'train'
                 self.respond(self.server.submit(kind, source, online, seed), 202)
-            elif self.path in ('/api/table/remember', '/api/table/tidy'):
+            elif self.path in ('/api/table/remember', '/api/table/tidy', '/api/table/preview'):
                 body = _json(self.body('application/json', JSON_LIMIT))
                 self.respond(self.server.table.submit(self.path.rsplit('/', 1)[-1], body), 202)
             elif self.path in ('/api/robot/check', '/api/robot/run', '/api/robot/install'):
