@@ -1,0 +1,188 @@
+{
+  "schema": "dvidia.tidy-table-reuse-registration/v1",
+  "purpose": "Isolate repeated scene preparation on the same calibrated synthetic table, including cases where the unmodified controller struggled.",
+  "baseline": "tidy-table-v0.1, source 9d152aca89a15a9023a08da13e2e4fa2156be1e7; new benchmark runs cold and prepared variants of the current source in separate serially scheduled worker processes.",
+  "reference": "Existing recorded approved reference(s) in benchmarks/tidy-table-v01/evidence/reference.json",
+  "protocol": "Two processes, one per variant. Start both and report import/worker start independently. Construct one prepared scene in its own process and report the cost. Fresh physics state and new per-object jitter for every episode, no retries. One trial of each mode for each seed in listed order. The 8 layout/reference combinations each run cold first once and prepared first once. Same controller, 1ms physics and camera. Keep errors. No confirmation-based tuning.",
+  "offsets": "Python random.Random(seed), uniform(-0.004, 0.004) rounded to six decimals for x then y in A, B, C order.",
+  "metrics": "Wall ms for setup, decision, first measured arm joint excursion >=0.001 rad where present, no-op decision, full episode; separately first request, prepared constructor, subsequent motion. Report p50 and linear-interpolated p95 and paired differences. Staged measurement after module import, excludes process scheduling/IPC, earlier capture, disk evidence logging and physical capture. Includes identical per-event instrumentation and in-process frame copies. Warm reuse break-even based on cumulative time to the first decision across the registered order.",
+  "parity": "Require equal per-decision RGB digests, object observations and plans, per-move phases, first-motion simulation tick, native steps/critical contacts, scorer assignments and outcomes. Compare initial/final qpos and qvel and per-move object poses/lift metrics with absolute tolerance 1e-10. Incomplete runs fail parity. Record all divergences.",
+  "cases": [
+    {
+      "id": "home-1",
+      "seed": 2612021001,
+      "reference": "exact",
+      "layout": {
+        "A": "left",
+        "B": "center",
+        "C": "right"
+      },
+      "first": "cold"
+    },
+    {
+      "id": "one_gap_A-1",
+      "seed": 2612021002,
+      "reference": "exact",
+      "layout": {
+        "A": "buffer",
+        "B": "center",
+        "C": "right"
+      },
+      "first": "prepared"
+    },
+    {
+      "id": "swap_BC-1",
+      "seed": 2612021003,
+      "reference": "exact",
+      "layout": {
+        "A": "left",
+        "B": "right",
+        "C": "center"
+      },
+      "first": "cold"
+    },
+    {
+      "id": "swap_AB-1",
+      "seed": 2612021004,
+      "reference": "exact",
+      "layout": {
+        "A": "center",
+        "B": "left",
+        "C": "right"
+      },
+      "first": "prepared"
+    },
+    {
+      "id": "equivalent-1",
+      "seed": 2612021005,
+      "reference": "equivalent",
+      "layout": {
+        "A": "center",
+        "B": "left",
+        "C": "right"
+      },
+      "first": "cold"
+    },
+    {
+      "id": "one_gap_C-1",
+      "seed": 2612021006,
+      "reference": "exact",
+      "layout": {
+        "A": "left",
+        "B": "center",
+        "C": "buffer"
+      },
+      "first": "prepared"
+    },
+    {
+      "id": "cycle_ABC-1",
+      "seed": 2612021007,
+      "reference": "exact",
+      "layout": {
+        "A": "center",
+        "B": "right",
+        "C": "left"
+      },
+      "first": "cold"
+    },
+    {
+      "id": "cycle_ACB-1",
+      "seed": 2612021008,
+      "reference": "exact",
+      "layout": {
+        "A": "right",
+        "B": "left",
+        "C": "center"
+      },
+      "first": "prepared"
+    },
+    {
+      "id": "swap_AB-2",
+      "seed": 2612021009,
+      "reference": "exact",
+      "layout": {
+        "A": "center",
+        "B": "left",
+        "C": "right"
+      },
+      "first": "cold"
+    },
+    {
+      "id": "equivalent-2",
+      "seed": 2612021010,
+      "reference": "equivalent",
+      "layout": {
+        "A": "center",
+        "B": "left",
+        "C": "right"
+      },
+      "first": "prepared"
+    },
+    {
+      "id": "one_gap_C-2",
+      "seed": 2612021011,
+      "reference": "exact",
+      "layout": {
+        "A": "left",
+        "B": "center",
+        "C": "buffer"
+      },
+      "first": "cold"
+    },
+    {
+      "id": "cycle_ABC-2",
+      "seed": 2612021012,
+      "reference": "exact",
+      "layout": {
+        "A": "center",
+        "B": "right",
+        "C": "left"
+      },
+      "first": "prepared"
+    },
+    {
+      "id": "cycle_ACB-2",
+      "seed": 2612021013,
+      "reference": "exact",
+      "layout": {
+        "A": "right",
+        "B": "left",
+        "C": "center"
+      },
+      "first": "cold"
+    },
+    {
+      "id": "home-2",
+      "seed": 2612021014,
+      "reference": "exact",
+      "layout": {
+        "A": "left",
+        "B": "center",
+        "C": "right"
+      },
+      "first": "prepared"
+    },
+    {
+      "id": "one_gap_A-2",
+      "seed": 2612021015,
+      "reference": "exact",
+      "layout": {
+        "A": "buffer",
+        "B": "center",
+        "C": "right"
+      },
+      "first": "cold"
+    },
+    {
+      "id": "swap_BC-2",
+      "seed": 2612021016,
+      "reference": "exact",
+      "layout": {
+        "A": "left",
+        "B": "right",
+        "C": "center"
+      },
+      "first": "prepared"
+    }
+  ]
+}
