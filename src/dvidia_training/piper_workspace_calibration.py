@@ -16,6 +16,9 @@ from . import action_demonstration as tape
 SCHEMA = "dvidia.piper-workspace-survey/v1"
 DEFAULT_CAMERA_PROFILE = "nominal"
 WIDTH, HEIGHT, FOVY = 320, 240, 45.
+# v1 receipts used 120 / tan(pi/8) via the host libm. Freeze the saved
+# nominal value for new surveys; the other historical result is one ULP up.
+FOCAL_PX = 289.70562748477136
 # name, RGB channel mask, surveyed top centre (base metres)
 MARKERS = (
     ("red", (1, 0, 0), (.19, -.15, .076)),
@@ -40,8 +43,7 @@ class SurveyMismatch(ValueError):
 
 
 def intrinsics():
-    f = HEIGHT / (2. * math.tan(math.radians(FOVY) / 2.))
-    return dict(width=WIDTH, height=HEIGHT, fx=f, fy=f, cx=WIDTH / 2., cy=HEIGHT / 2.)
+    return dict(width=WIDTH, height=HEIGHT, fx=FOCAL_PX, fy=FOCAL_PX, cx=WIDTH / 2., cy=HEIGHT / 2.)
 
 
 def _compact(points, max_diameter_m=.075):
@@ -154,8 +156,11 @@ def load_workspace_calibration(path, *, camera_profile=DEFAULT_CAMERA_PROFILE, d
     if expected_sha256 is not None and sha256(raw).hexdigest() != expected_sha256:
         raise ValueError("Workspace survey bytes differ from the supplied digest.")
     s = tape._decode(raw)
+    canonical = intrinsics()
+    other_focal = math.nextafter(FOCAL_PX, math.inf)
+    historical = {**canonical, "fx": other_focal, "fy": other_focal}
     if (not isinstance(s, dict) or s.get("schema") != SCHEMA or s.get("camera_profile") != camera_profile
-            or s.get("intrinsics") != intrinsics() or s.get("fit_markers") != list(FIT)
+            or s.get("intrinsics") not in (canonical, historical) or s.get("fit_markers") != list(FIT)
             or s.get("check_markers") != list(CHECK)
             or s.get("survey_top_centres_base_m") != {n: list(p) for n, _, p in MARKERS}):
         raise ValueError("Workspace fixture, camera profile or intrinsics differ.")
@@ -170,6 +175,6 @@ def load_workspace_calibration(path, *, camera_profile=DEFAULT_CAMERA_PROFILE, d
     if saved.shape != (16,) or not np.allclose(saved, transform.ravel(), atol=1e-10, rtol=0):
         raise ValueError("Stored transform differs from its survey observations.")
     return dict(id="piper-rgbd-survey-v1", base_frame="robot_base", tool_frame="link6",
-                camera_frame="rgbd_optical", intrinsics=intrinsics(),
+                camera_frame="rgbd_optical", intrinsics=s["intrinsics"],
                 base_from_camera=saved.tolist(), depth_units="m",
                 valid_from_seconds=0., valid_until_seconds=float(duration_s))
