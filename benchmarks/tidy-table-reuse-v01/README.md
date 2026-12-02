@@ -35,3 +35,15 @@ PYTHONPATH=src python scripts/benchmark-table-reuse.py --assets robot-assets --o
 ```
 
 The [summary](evidence/summary.json) includes source digests, preparation, worker startup, timing scope and the subsequent-request statistics. The [paired evidence](evidence/pairs.jsonl) contains the individual times, outcomes, frame hashes and native snapshots for both variants.
+
+## From a tagged image to a plan
+
+The installed dev7 wheel read the two 960 × 720 synthetic camera fixtures outside the checkout. On the shuffled image every preview returned a single move, C from the buffer to the right zone. On the reference image every preview returned an empty plan. The resident worker's median wall time from the shuffled file to the plan was 2.51 ms (p95 2.74 ms, 50 calls), or 2.85 ms including both record writes. A fresh CLI invocation took 105.76 ms end to end (p95 110.46 ms, 10 calls). Ten separate interpreter starts took a median 88.33 ms to import the CLI, planner and OpenCV. These times describe repeat reads of the same two files on this host. Camera exposure and delivery time were unmeasured. [Installed preview receipt](evidence/installed-photo-preview.json)
+
+One installed CLI simulation placed C in the right zone, left A and B in their approved zones and registered zero critical-contact ticks. This counted once, separately from the 16 paired trials. [Installed simulation receipt](evidence/installed-photo-simulation.json)
+
+To repeat the preview measurement, install the wheel with its observations and arm extras into a virtual environment, download the three tagged-table fixture files and run the script with that environment's Python in isolated mode. Choose a fresh output path.
+
+```sh
+python -I scripts/measure-tagged-table-preview.py --fixtures examples/tagged-table --out installed-preview.json
+```
