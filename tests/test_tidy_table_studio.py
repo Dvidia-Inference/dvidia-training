@@ -50,6 +50,42 @@ class TableReceipts(unittest.TestCase):
                 studio.table_worker("remember", self.root, self.assets, HOME, False)
         self.assertEqual(studio.table_state(self.root)["reference"], original)
 
+    def test_prepared_worker_reuses_replaces_and_recovers_context(self):
+        from contextlib import nullcontext
+        from unittest.mock import MagicMock
+
+        sessions = []
+        def create(assets):
+            item = MagicMock(assets=Path(assets).resolve())
+            item.episode.side_effect = lambda *_args, **_kwargs: nullcontext()
+            sessions.append(item)
+            return item
+
+        def capture(layout, *, assets, scene_factory, **kwargs):
+            with scene_factory(assets, layout):
+                return self.capture(layout, **kwargs)
+
+        def remember(assets):
+            return studio.table_worker("remember", self.root, assets, HOME, False, use_prepared=True)
+
+        other = self.root / "other"
+        other.mkdir()
+        self.addCleanup(studio.close_worker_table)
+        with patch("dvidia_training.tidy_table_native.PreparedTable", side_effect=create), \
+             patch("dvidia_training.tidy_table.capture_table", side_effect=capture):
+            self.assertEqual(remember(self.assets)["scene_setup"]["mode"], "prepared")
+            reused = remember(self.assets)["scene_setup"]
+            self.assertEqual(reused, {"mode": "reused", "prepare_wall_ms": 0.})
+            self.assertEqual(remember(other)["scene_setup"]["mode"], "prepared")
+            sessions[0].close.assert_called_once()
+            sessions[1].episode.side_effect = RuntimeError("rendering failed")
+            with self.assertRaisesRegex(RuntimeError, "rendering failed"):
+                remember(other)
+            sessions[1].close.assert_called_once()
+            self.assertEqual(remember(other)["scene_setup"]["mode"], "prepared")
+            studio.close_worker_table()
+            sessions[2].close.assert_called_once()
+
     def test_conflicting_zones_rejected_before_native_setup(self):
         with self.assertRaisesRegex(ValueError, "different zone"):
             studio.table_worker("remember", self.root, self.assets, {**HOME, "B": "left"}, False)

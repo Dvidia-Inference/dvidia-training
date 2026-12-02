@@ -134,7 +134,10 @@ class TrainingStudioServer(ThreadingHTTPServer):
 
     def server_close(self):
         super().server_close()
-        self.pool.shutdown(wait=True, cancel_futures=True)
+        try:
+            self.table.close()
+        finally:
+            self.pool.shutdown(wait=True, cancel_futures=True)
 
     def _fail(self, message):
         self.prepared = None

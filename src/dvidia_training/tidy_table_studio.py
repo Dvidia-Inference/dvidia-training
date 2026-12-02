@@ -2,14 +2,47 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+from functools import partial
 import json
 from pathlib import Path
+import threading
+from time import perf_counter
 import uuid
 
 from .camera_action_studio import _local_path
 
 DEFAULT_DIRECTORY = Path("runs/training-studio")
 DEFAULT_ASSETS = Path("robot-assets")
+_worker_table = threading.local()
+
+
+def close_worker_table():
+    """Run on the worker that owns the native graphics context."""
+    session = getattr(_worker_table, "session", None)
+    if session is not None:
+        session.close()
+        _worker_table.session = None
+
+
+@contextmanager
+def _prepared_episode(assets, initial, *, offsets_xy=None, setup):
+    from .tidy_table_native import PreparedTable
+    session = getattr(_worker_table, "session", None)
+    if session is None or Path(assets).resolve() != session.assets:
+        close_worker_table()
+        start = perf_counter()
+        session = PreparedTable(assets)
+        _worker_table.session = session
+        setup.update(mode="prepared", prepare_wall_ms=(perf_counter()-start)*1000)
+    else:
+        setup.update(mode="reused", prepare_wall_ms=0.)
+    try:
+        with session.episode(assets, initial, offsets_xy=offsets_xy) as scene:
+            yield scene
+    except Exception:
+        close_worker_table()
+        raise
 
 
 def _write(path, value):
@@ -55,13 +88,18 @@ def _validate_layout(layout, *, reference=False):
     return {obj: layout[obj] for obj in OBJECTS}
 
 
-def table_worker(kind, directory, assets, layout, allow_exchange, expected_reference=None):
+def table_worker(kind, directory, assets, layout, allow_exchange, expected_reference=None, *, use_prepared=False):
     from .tidy_table import capture_table, run_table_case
     layout = _validate_layout(layout, reference=kind == "remember")
     assets = _local_path(str(assets), "PiPER assets")
     root = Path(directory) / "tables"
     identity = uuid.uuid4().hex
     first_frame = last_frame = None
+    setup = {"mode": "cold", "prepare_wall_ms": None}
+    options = {}
+    if use_prepared:
+        setup["mode"] = "unavailable"
+        options["scene_factory"] = partial(_prepared_episode, setup=setup)
 
     def receive_frame(rgb):
         nonlocal first_frame, last_frame
@@ -73,7 +111,7 @@ def table_worker(kind, directory, assets, layout, allow_exchange, expected_refer
         if type(allow_exchange) is not bool:
             raise ValueError("Choose whether blocks A and B may trade places.")
         capture = capture_table(layout, assets=assets, interchangeable=[("A", "B")] if allow_exchange else [],
-                                frame_sink=receive_frame)
+                                frame_sink=receive_frame, **options)
         if not isinstance(capture.get("reference"), dict):
             raise ValueError("PiPER could not observe a complete reference.")
         key = "references"
@@ -83,12 +121,16 @@ def table_worker(kind, directory, assets, layout, allow_exchange, expected_refer
         saved = _latest(root, "references")
         if not saved or (expected_reference is not None and expected_reference != saved["id"]):
             raise ValueError("Load the current remembered table before tidying.")
-        result = run_table_case(saved["capture"]["reference"], layout, assets=assets, frame_sink=receive_frame)
+        result = run_table_case(saved["capture"]["reference"], layout, assets=assets, frame_sink=receive_frame,
+                                **options)
+        if use_prepared and result.get("status") == "error":
+            close_worker_table()
         key = "runs"
         record = {"schema": "dvidia.table-studio-run/v1", "id": identity,
                   "reference_id": saved["id"], "layout": layout, "result": result}
     else:
         raise ValueError("Unknown table action.")
+    record["scene_setup"] = setup
     if last_frame is not None:
         from .piper_action_capture import _png
         frames = root / "frames"
@@ -113,6 +155,20 @@ class TableStudio:
         self.assets = str(Path(assets).expanduser().absolute())
         self.future = None
         self.kind = None
+        self.closing = False
+
+    def close(self):
+        with self.server.lock:
+            if self.closing:
+                return
+            self.closing = True
+            if self.future is not None:
+                # The one-worker pool serializes teardown after the last job, on
+                # the same thread/process that created the renderer.
+                future = self.server.pool.submit(close_worker_table)
+            else:
+                return
+        future.result()
 
     def busy(self):
         return self.future is not None and not self.future.done()
@@ -138,13 +194,16 @@ class TableStudio:
         if kind == "remember" and type(body["allow_exchange"]) is not bool:
             raise ValueError("Choose whether blocks A and B may trade places.")
         with self.server.lock:
+            if self.closing:
+                raise RuntimeError("Training Studio is closing.")
             state = self.state()
             if state["busy"] or state["other_busy"]:
                 raise RuntimeError("One CPU job is already running. Wait for its outcome.")
             if kind == "tidy" and (not state["reference"] or body["reference_id"] != state["reference"]["id"]):
                 raise ValueError("Load the current remembered table before tidying.")
             self.future = self.server.pool.submit(table_worker, kind, self.server.directory, assets,
-                                                  layout, body.get("allow_exchange", False), body.get("reference_id"))
+                                                  layout, body.get("allow_exchange", False), body.get("reference_id"),
+                                                  use_prepared=True)
             self.kind = kind
             self.assets = str(assets)
         return {"operation": kind, "status": "running"}
