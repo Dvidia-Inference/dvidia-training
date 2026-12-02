@@ -72,9 +72,12 @@ def table_state(directory):
     root = Path(directory) / "tables"
     reference = _latest(root, "references")
     run = _latest(root, "runs")
+    preview = _latest(root, "previews")
     if not reference or (run and run["reference_id"] != reference["id"]):
         run = None
-    return {"reference": reference, "run": run}
+    if not reference or (preview and preview["reference_id"] != reference["id"]):
+        preview = None
+    return {"reference": reference, "run": run, "preview": preview}
 
 
 def _validate_layout(layout, *, reference=False):
@@ -88,16 +91,39 @@ def _validate_layout(layout, *, reference=False):
     return {obj: layout[obj] for obj in OBJECTS}
 
 
-def table_worker(kind, directory, assets, layout, allow_exchange, expected_reference=None, *, use_prepared=False):
-    from .tidy_table import capture_table, run_table_case
+def _photo_input(photo):
+    if (type(photo) is not dict or set(photo) != {"image", "survey"}
+            or any(type(value) is not str or not value.strip() or len(value) > 8192
+                   or "://" in value or any(ord(c) < 32 for c in value) for value in photo.values())):
+        raise ValueError("Supply a local table image file and its survey file.")
+    return photo
+
+
+def table_worker(kind, directory, assets, layout, allow_exchange, expected_reference=None, *,
+                 use_prepared=False, photo=None):
+    intake_started = perf_counter()
+    from .tidy_table import capture_table, plan_table, remember_table, run_table_case
+    observed = None
+    if photo is not None:
+        from .table_tag_observation import import_table_image
+        _photo_input(photo)
+        if layout is not None:
+            raise ValueError("Choose either a tagged photo or a simulated layout.")
+        observed = import_table_image(Path(photo["image"]).expanduser(), Path(photo["survey"]).expanduser())
+        import_ms = (perf_counter() - intake_started) * 1000
+        layout = observed["initial"]
     layout = _validate_layout(layout, reference=kind == "remember")
-    assets = _local_path(str(assets), "PiPER assets")
+    needs_simulation = kind == "tidy" or (kind == "remember" and observed is None)
+    if needs_simulation:
+        assets = _local_path(str(assets), "PiPER assets")
     root = Path(directory) / "tables"
     identity = uuid.uuid4().hex
     first_frame = last_frame = None
     setup = {"mode": "cold", "prepare_wall_ms": None}
     options = {}
-    if use_prepared:
+    if not needs_simulation:
+        setup["mode"] = "not_requested"
+    elif use_prepared:
         setup["mode"] = "unavailable"
         options["scene_factory"] = partial(_prepared_episode, setup=setup)
 
@@ -110,27 +136,51 @@ def table_worker(kind, directory, assets, layout, allow_exchange, expected_refer
     if kind == "remember":
         if type(allow_exchange) is not bool:
             raise ValueError("Choose whether blocks A and B may trade places.")
-        capture = capture_table(layout, assets=assets, interchangeable=[("A", "B")] if allow_exchange else [],
-                                frame_sink=receive_frame, **options)
+        exchange = [("A", "B")] if allow_exchange else []
+        if observed is None:
+            capture = capture_table(layout, assets=assets, interchangeable=exchange,
+                                    frame_sink=receive_frame, **options)
+        else:
+            capture = {"reference": remember_table(layout, exchange), "observation": layout,
+                       "capture_wall_ms": import_ms, "source": "tagged_image"}
         if not isinstance(capture.get("reference"), dict):
             raise ValueError("PiPER could not observe a complete reference.")
         key = "references"
         record = {"schema": "dvidia.remembered-table/v1", "id": identity,
                   "layout": layout, "allow_exchange": allow_exchange, "capture": capture}
-    elif kind == "tidy":
+    elif kind in ("tidy", "preview"):
         saved = _latest(root, "references")
         if not saved or (expected_reference is not None and expected_reference != saved["id"]):
             raise ValueError("Load the current remembered table before tidying.")
-        result = run_table_case(saved["capture"]["reference"], layout, assets=assets, frame_sink=receive_frame,
-                                **options)
-        if use_prepared and result.get("status") == "error":
-            close_worker_table()
-        key = "runs"
-        record = {"schema": "dvidia.table-studio-run/v1", "id": identity,
-                  "reference_id": saved["id"], "layout": layout, "result": result}
+        if observed is not None:
+            original = saved.get("photo_intake", {}).get("observation")
+            if original and original["survey_sha256"] != observed["survey_sha256"]:
+                raise ValueError("This photo uses a different survey from the remembered table.")
+            options["offsets_xy"] = observed["offsets_xy"]
+        if kind == "preview":
+            plan = plan_table(saved["capture"]["reference"], layout)
+            key = "previews"
+            record = {"schema": "dvidia.table-plan-preview/v1", "id": identity, "reference_id": saved["id"],
+                      "layout": layout, "plan": plan, "executed": False,
+                      "wall_ms": (perf_counter() - intake_started)*1000}
+        else:
+            result = run_table_case(saved["capture"]["reference"], layout, assets=assets, frame_sink=receive_frame,
+                                    **options)
+            if use_prepared and result.get("status") == "error":
+                close_worker_table()
+            key = "runs"
+            record = {"schema": "dvidia.table-studio-run/v1", "id": identity,
+                      "reference_id": saved["id"], "layout": layout, "result": result}
     else:
         raise ValueError("Unknown table action.")
     record["scene_setup"] = setup
+    if observed is not None:
+        record["photo_intake"] = {"observation": observed, "import_wall_ms": import_ms}
+        if kind == "tidy":
+            first = next((move["first_motion_monotonic_s"] for move in result["moves"]
+                          if move.get("first_motion_monotonic_s") is not None), None)
+            record["photo_intake"]["file_to_first_motion_ms"] = (
+                (first - intake_started)*1000 if first is not None else None)
     if last_frame is not None:
         from .piper_action_capture import _png
         frames = root / "frames"
@@ -186,11 +236,14 @@ class TableStudio:
                     "operation": self.kind, "error": error, "assets": self.assets}
 
     def submit(self, kind, body):
-        expected = {"layout", "assets", "allow_exchange" if kind == "remember" else "reference_id"}
+        source = "photo" if isinstance(body, dict) and "photo" in body else "layout"
+        expected = {source, "assets", "allow_exchange" if kind == "remember" else "reference_id"}
         if type(body) is not dict or set(body) != expected:
             raise ValueError("The table request is incomplete.")
-        layout = _validate_layout(body["layout"], reference=kind == "remember")
-        assets = _local_path(body["assets"], "PiPER assets")
+        photo = _photo_input(body["photo"]) if source == "photo" else None
+        layout = None if photo else _validate_layout(body["layout"], reference=kind == "remember")
+        needs_assets = kind == "tidy" or (kind == "remember" and not photo)
+        assets = _local_path(body["assets"], "PiPER assets") if needs_assets else self.assets
         if kind == "remember" and type(body["allow_exchange"]) is not bool:
             raise ValueError("Choose whether blocks A and B may trade places.")
         with self.server.lock:
@@ -199,11 +252,11 @@ class TableStudio:
             state = self.state()
             if state["busy"] or state["other_busy"]:
                 raise RuntimeError("One CPU job is already running. Wait for its outcome.")
-            if kind == "tidy" and (not state["reference"] or body["reference_id"] != state["reference"]["id"]):
+            if kind in ("tidy", "preview") and (not state["reference"] or body["reference_id"] != state["reference"]["id"]):
                 raise ValueError("Load the current remembered table before tidying.")
             self.future = self.server.pool.submit(table_worker, kind, self.server.directory, assets,
                                                   layout, body.get("allow_exchange", False), body.get("reference_id"),
-                                                  use_prepared=True)
+                                                  use_prepared=True, photo=photo)
             self.kind = kind
             self.assets = str(assets)
         return {"operation": kind, "status": "running"}
@@ -212,12 +265,15 @@ class TableStudio:
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Remember a simulated table and tidy it with PiPER.")
     actions = parser.add_subparsers(dest="command", required=True)
-    for kind in ("remember", "tidy", "inspect"):
+    for kind in ("remember", "tidy", "inspect", "preview"):
         command = actions.add_parser(kind)
         command.add_argument("--directory", type=Path, default=DEFAULT_DIRECTORY, help="Shared Training Studio directory.")
         if kind != "inspect":
             command.add_argument("--assets", type=Path, default=DEFAULT_ASSETS, help="Verified local PiPER assets.")
-            command.add_argument("--layout", default="left,center,right", help="Positions of blocks A,B,C in order: left, center, right or buffer.")
+            source = command.add_mutually_exclusive_group()
+            source.add_argument("--layout", help="Positions of blocks A,B,C in order: left, center, right or buffer.")
+            source.add_argument("--image", help="Recorded image of the surveyed, tagged blocks.")
+            command.add_argument("--survey", help="Survey JSON for the tagged tabletop.")
         if kind == "remember":
             command.add_argument("--exchange-ab", action="store_true", help="Accept A and B in each other's home zones.")
     args = parser.parse_args(argv)
@@ -226,11 +282,18 @@ def main(argv=None):
             record = table_state(args.directory)
         else:
             from .tidy_table import OBJECTS
-            parts = [part.strip() for part in args.layout.split(",")]
-            if len(parts) != len(OBJECTS):
-                raise ValueError("Use three comma-separated zones in A,B,C order.")
-            record = table_worker(args.command, args.directory, args.assets, dict(zip(OBJECTS, parts)),
-                                  getattr(args, "exchange_ab", False))
+            if bool(args.image) != bool(args.survey):
+                raise ValueError("Use --image and --survey together.")
+            photo, layout = None, None
+            if args.image:
+                photo = {"image": args.image, "survey": args.survey}
+            else:
+                parts = [part.strip() for part in (args.layout or "left,center,right").split(",")]
+                if len(parts) != len(OBJECTS):
+                    raise ValueError("Use three comma-separated zones in A,B,C order.")
+                layout = dict(zip(OBJECTS, parts))
+            record = table_worker(args.command, args.directory, args.assets, layout,
+                                  getattr(args, "exchange_ab", False), photo=photo)
         print(json.dumps(record, allow_nan=False, indent=2))
         if args.command == "tidy" and not record["result"].get("success"):
             return 1

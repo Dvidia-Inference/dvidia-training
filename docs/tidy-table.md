@@ -4,12 +4,12 @@ Save a tidy arrangement once and use it as the goal for a simulated PiPER. Three
 
 ## Run locally
 
-Use Python 3.12 with a working MuJoCo offscreen OpenGL context. Download the preview wheel and its checksum from the [v0.1 release](https://github.com/Dvidia-Inference/dvidia-training/releases/tag/tidy-table-v0.1).
+Use Python 3.12. Download the wheel, its checksum and the tagged-table example kit from the [v0.2 preview release](https://github.com/Dvidia-Inference/dvidia-training/releases/tag/tidy-table-v0.2). A native PiPER rollout needs MuJoCo offscreen OpenGL. Reading a tagged photo and previewing moves needs only the observations extra.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install './dvidia_training-0.1.3.dev6-py3-none-any.whl[arm]'
+python -m pip install './dvidia_training-0.1.3.dev7-py3-none-any.whl[arm,observations]'
 dvidia-robot-sim fetch piper --output robot-assets
 dvidia-training-studio --table-assets robot-assets
 ```
@@ -27,7 +27,23 @@ dvidia-train table inspect
 
 The first tidy request allows the exchanged pair. The second asks PiPER to return C from the buffer to its home. A failed simulation returns a nonzero exit code and saves the attempt.
 
-## Benchmark
+## Start from a photo
+
+Unzip `tagged-table-kit.zip`. In Studio select **Tagged table photo**, enter the local paths to `reference.png` and `survey.json`, and choose **Remember this table**. Change only the photo to `example.png`. **Preview moves** shows the one planned move, C from buffer to right. **Tidy this table** attempts it in the simulator and saves the native checks. The two example images are generated. For your own table, print `markers.pdf` at actual size and [measure the camera and table](tagged-table.md).
+
+```sh
+dvidia-train table remember --image tagged-table/reference.png --survey tagged-table/survey.json
+dvidia-train table preview --image tagged-table/example.png --survey tagged-table/survey.json
+dvidia-train table tidy --image tagged-table/example.png --survey tagged-table/survey.json --assets robot-assets
+```
+
+The preview and the executed run have separate receipts. The run records each observed XY offset, the source image and survey digests, file processing time, and time from reading the file to first simulated motion. Exposure age is unknown for an ordinary saved PNG.
+
+## Repeated simulations
+
+Keep Training Studio open to reuse the compiled PiPER and renderer. Each request resets physics and observes the blocks again. A standalone Terminal invocation starts a fresh process. In a paired 16-layout study, reusable setup cost 2.07 s once. Median first movement on 12 moving trials dropped from 390 to 56 ms. Median complete episode time across all 16 fell from 2.10 s to 2.03 s. All 28 paired camera frames and all 16 final outcomes matched. [Registration and results](../benchmarks/tidy-table-reuse-v01/README.md)
+
+## Original placement benchmark
 
 We recorded one RGB reference and registered 24 fresh layouts before confirmation. The controller received a fresh overhead RGB observation to plan each move. Breadth-first search found a shortest sequence of moves among the four zones. An authored controller attempted the next move in one persistent MuJoCo scene. The independent scorer checked contact, lift, release, settling and the whole table. All attempted moves and outcomes are retained.
 
