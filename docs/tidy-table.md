@@ -4,12 +4,12 @@ Save a tidy arrangement once and use it as the goal for a simulated PiPER. Three
 
 ## Run locally
 
-Use Python 3.12. Download the wheel, its checksum and the tagged-table example kit from the [v0.2 preview release](https://github.com/Dvidia-Inference/dvidia-training/releases/tag/tidy-table-v0.2). A native PiPER rollout needs MuJoCo offscreen OpenGL. Reading a tagged photo and previewing moves needs only the observations extra.
+Use Python 3.12. Download the wheel, its checksum and the tagged-table example kit from the [v0.2.1 preview release](https://github.com/Dvidia-Inference/dvidia-training/releases/tag/tidy-table-v0.2.1). A native PiPER rollout needs MuJoCo offscreen OpenGL. Reading a tagged photo and previewing moves needs only the observations extra.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install './dvidia_training-0.1.3.dev7-py3-none-any.whl[arm,observations]'
+python -m pip install './dvidia_training-0.1.3.dev8-py3-none-any.whl[arm,observations]'
 dvidia-robot-sim fetch piper --output robot-assets
 dvidia-training-studio --table-assets robot-assets
 ```
