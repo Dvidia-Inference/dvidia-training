@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
 from functools import partial
 import json
@@ -208,17 +209,19 @@ class TableStudio:
         self.closing = False
 
     def close(self):
-        with self.server.lock:
-            if self.closing:
-                return
-            self.closing = True
-            if self.future is not None:
-                # The one-worker pool serializes teardown after the last job, on
-                # the same thread/process that created the renderer.
+        try:
+            with self.server.lock:
+                if self.closing:
+                    return
+                self.closing = True
+                if self.future is None:
+                    return
+                # Queue after the last job on the renderer's owner thread.
                 future = self.server.pool.submit(close_worker_table)
-            else:
-                return
-        future.result()
+            future.result()
+        except BrokenProcessPool:
+            # Terminal SIGINT can reach the child first. Its context dies with it.
+            pass
 
     def busy(self):
         return self.future is not None and not self.future.done()

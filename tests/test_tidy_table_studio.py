@@ -92,6 +92,27 @@ class TableReceipts(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "buffer free"):
             studio.table_worker("remember", self.root, self.assets, {**HOME, "A": "buffer"}, False)
 
+    def test_close_tolerates_a_dead_owner_but_preserves_renderer_errors(self):
+        from concurrent.futures.process import BrokenProcessPool
+        from unittest.mock import MagicMock
+
+        for stage in ("submit", "result"):
+            for failure in (BrokenProcessPool("owner exited"), ValueError("renderer failed")):
+                with self.subTest(stage=stage, failure=type(failure)):
+                    server = MagicMock()
+                    owner = studio.TableStudio(server, self.assets)
+                    owner.future = MagicMock()
+                    submit = server.pool.submit
+                    target = submit if stage == "submit" else submit.return_value.result
+                    target.side_effect = failure
+                    if isinstance(failure, BrokenProcessPool):
+                        owner.close()
+                    else:
+                        with self.assertRaisesRegex(ValueError, "renderer failed"):
+                            owner.close()
+                    owner.close()
+                    submit.assert_called_once_with(studio.close_worker_table)
+
     def test_unsuccessful_simulation_is_retained_and_cli_returns_failure(self):
         with patch("dvidia_training.tidy_table.capture_table", self.capture):
             studio.table_worker("remember", self.root, self.assets, HOME, False)
