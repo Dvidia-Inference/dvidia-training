@@ -6,7 +6,10 @@ physics score is read-only and is never used to position an object.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import math
+import os
+import threading
 import time
 from pathlib import Path
 
@@ -81,25 +84,95 @@ def _model(assets, initial, offsets_xy, mj):
     return model
 
 
+def _layout_offsets(initial, offsets_xy):
+    if (set(initial) != set(COLORS) or len(set(initial.values())) != 3
+            or not set(initial.values()) <= set(SLOTS)):
+        raise ValueError("Place each of A, B and C in a different table slot")
+    offsets_xy = {} if offsets_xy is None else offsets_xy
+    if not set(offsets_xy) <= set(COLORS):
+        raise ValueError("Unknown offset object")
+    for xy in offsets_xy.values():
+        values = np.asarray(xy)
+        if (values.shape != (2,) or values.dtype.kind not in "fiu" or
+                not np.isfinite(values).all() or np.max(np.abs(values)) > .01):
+            raise ValueError("Offsets must be finite XY vectors within 10 mm")
+    return offsets_xy
+
+
+class PreparedTable:
+    """A calibrated tabletop snapshot for sequential episodes on one renderer thread.
+
+    Model geometry, kinematics and graphics resources are loaded once from the
+    pinned asset directory. Construct a new session to apply an asset or
+    calibration revision. All dynamic and sensor state belongs to each episode.
+    """
+
+    def __init__(self, assets):
+        self.assets = Path(assets).resolve()
+        self._owner = (os.getpid(), threading.current_thread())
+        self._active = False
+        self.mj, _ = reference_sim._native_imports()
+        home = {"A": "left", "B": "center", "C": "right"}
+        self.model = _model(self.assets, home, {}, self.mj)
+        self.kinematics = PiperEncoderKinematics(self.assets)
+        from mujoco.rendering.classic.renderer import Renderer
+        self.renderer = Renderer(self.model, HEIGHT, WIDTH)
+
+    def _check_owner(self):
+        if self._owner != (os.getpid(), threading.current_thread()):
+            raise RuntimeError("Use a prepared table on its creating process and thread")
+
+    def __enter__(self):
+        self._check_owner()
+        if self.renderer is None:
+            raise RuntimeError("The prepared table is closed")
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+
+    def close(self):
+        self._check_owner()
+        if self._active:
+            raise RuntimeError("Close the current episode before closing the prepared table")
+        if self.renderer is not None:
+            self.renderer.close()
+            self.renderer = self.kinematics = self.model = None
+
+    @contextmanager
+    def episode(self, assets, initial, *, offsets_xy=None):
+        self._check_owner()
+        if self.renderer is None:
+            raise RuntimeError("The prepared table is closed")
+        if self._active:
+            raise RuntimeError("The prepared table already has an active episode")
+        if Path(assets).resolve() != self.assets:
+            raise ValueError("This table was prepared for a different asset directory")
+        self._active = True
+        try:
+            with NativeTable(assets, initial, offsets_xy=offsets_xy, _prepared=self) as scene:
+                yield scene
+        finally:
+            self._active = False
+
+
 class NativeTable:
     """Reset only on construction. Actions never write object poses after initialization."""
 
-    def __init__(self, assets, initial, *, offsets_xy=None):
-        if (set(initial) != set(COLORS) or len(set(initial.values())) != 3
-                or not set(initial.values()) <= set(SLOTS)):
-            raise ValueError("Place each of A, B and C in a different table slot")
-        offsets_xy = {} if offsets_xy is None else offsets_xy
-        if not set(offsets_xy) <= set(COLORS):
-            raise ValueError("Unknown offset object")
-        for xy in offsets_xy.values():
-            values = np.asarray(xy)
-            if (values.shape != (2,) or values.dtype.kind not in "fiu" or
-                    not np.isfinite(values).all() or np.max(np.abs(values)) > .01):
-                raise ValueError("Offsets must be finite XY vectors within 10 mm")
-        self.mj, _ = reference_sim._native_imports()
-        self.model = _model(assets, initial, offsets_xy, self.mj)
-        self.kinematics = PiperEncoderKinematics(assets)
+    def __init__(self, assets, initial, *, offsets_xy=None, _prepared=None):
+        offsets_xy = _layout_offsets(initial, offsets_xy)
+        self._owns_renderer = _prepared is None
+        if _prepared is None:
+            self.mj, _ = reference_sim._native_imports()
+            self.model = _model(assets, initial, offsets_xy, self.mj)
+            self.kinematics = PiperEncoderKinematics(assets)
+        else:
+            self.mj, self.model, self.kinematics = _prepared.mj, _prepared.model, _prepared.kinematics
         self.data = self.mj.MjData(self.model)
+        if _prepared is not None:
+            for obj, zone in initial.items():
+                adr = self.model.jnt_qposadr[self.model.joint("free_" + obj).id]
+                self.data.qpos[adr:adr + 2] = np.asarray(SLOTS[zone]) + offsets_xy.get(obj, (0., 0.))
         self.renderer = None
         self.data.qpos[:8] = [*HOME, .035, -.035]
         self.data.ctrl[:] = [*HOME, .035]
@@ -133,8 +206,11 @@ class NativeTable:
         self._check_valid()
         if any(self._dwell[obj] < 13 for obj in COLORS):
             raise RuntimeError("Native initial scene did not settle")
-        from mujoco.rendering.classic.renderer import Renderer
-        self.renderer = Renderer(self.model, HEIGHT, WIDTH)
+        if _prepared is None:
+            from mujoco.rendering.classic.renderer import Renderer
+            self.renderer = Renderer(self.model, HEIGHT, WIDTH)
+        else:
+            self.renderer = _prepared.renderer
 
     def __enter__(self):
         return self
@@ -143,9 +219,10 @@ class NativeTable:
         self.close()
 
     def close(self):
-        if self.renderer is not None:
+        if self.renderer is not None and self._owns_renderer:
             self.renderer.close()
-            self.renderer = None
+        self.renderer = None
+        self._scan = None
 
     def _check_valid(self):
         if (not np.isfinite(self.data.qpos).all() or not np.isfinite(self.data.qvel).all()
@@ -153,6 +230,8 @@ class NativeTable:
             raise RuntimeError("Invalid native solver state")
 
     def observe(self):
+        if self.renderer is None:
+            raise RuntimeError("The table episode is closed")
         self.renderer.update_scene(self.data, camera="table_camera")
         self.last_frame = self.renderer.render()
         self.poses = detect(self.last_frame)
