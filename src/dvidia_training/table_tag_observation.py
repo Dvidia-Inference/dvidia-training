@@ -69,13 +69,19 @@ def _survey(raw, width, height):
 
 def import_table_image(image_path, survey_path):
     """Register one recorded PNG, withhold a surveyed tag, and locate three cube tags."""
+    started = perf_counter()
+    observation = import_table_png(_read(image_path, 32 * 1024 * 1024), _read(survey_path, 65536))
+    observation["import_wall_ms"] = (perf_counter() - started) * 1000
+    return observation
+
+
+def import_table_png(raw, survey_raw, *, pixel_digest=False):
+    """Register frozen image and survey bytes. Digest decoded grayscale on request."""
     try:
         import cv2
     except ImportError as exc:
         raise RuntimeError("Install the observations extra to read a tagged camera image.") from exc
     started = perf_counter()
-    raw = _read(image_path, 32 * 1024 * 1024)
-    survey_raw = _read(survey_path, 65536)
     if len(raw) < 33 or raw[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
         raise ValueError("Provide a lossless PNG from the calibrated camera.")
     w, h = struct.unpack_from(">II", raw, 16)
@@ -144,10 +150,13 @@ def import_table_image(image_path, survey_path):
         layout[name], offsets[name], centers[name] = zone, offset.tolist(), center.tolist()
     if len(set(layout.values())) != len(layout):
         raise ValueError("Two blocks map to the same zone.")
-    return {"schema": "dvidia.table-tag-observation/v1", "initial": layout, "offsets_xy": offsets,
+    observation = {"schema": "dvidia.table-tag-observation/v1", "initial": layout, "offsets_xy": offsets,
             "centers_xy_m": centers, "observation_source": "recorded_tagged_png",
             "survey_source": survey["source"], "image_sha256": hashlib.sha256(raw).hexdigest(),
             "survey_sha256": hashlib.sha256(survey_raw).hexdigest(), "registration_errors": errors,
             "fit_anchor_ids": list(FIT_TAGS), "independent_check_id": CHECK_TAG, "envelope_margin_m": margin_m,
             "image_size_px": [w, h], "exposure_age_ms": None,
             "import_wall_ms": (perf_counter() - started) * 1000}
+    if pixel_digest:
+        observation["pixel_sha256"] = hashlib.sha256(image).hexdigest()
+    return observation
