@@ -15,9 +15,9 @@ async function test(url, examples, output) {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(new URL('/table', url).href);
-      await page.getByLabel('Source', {exact:true}).selectOption('camera');
+      await page.locator('#source').selectOption('camera');
       assert(await page.getByRole('button',{name:'Capture table'}).isDisabled());
-      await page.getByLabel('Source', {exact:true}).selectOption('replay');
+      await page.locator('#source').selectOption('replay');
       await page.getByLabel('Table survey file').fill(path.resolve(examples,'survey.json'));
       async function selectFrames(set, repeat) {
         const paths = [1,2,3].map(n => path.resolve(examples,set,String(repeat ? 1 : n).padStart(2,'0')+'.png'));
