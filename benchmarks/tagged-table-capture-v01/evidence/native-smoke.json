@@ -1,0 +1,190 @@
+{
+  "scope": "One registered native integration case using accepted synthetic replay captures.",
+  "goal_case": "26120631-stable_tidy",
+  "initial_case": "26120631-stable_shuffled",
+  "goal_receipt_sha256": "ef9edae6f7260cbf5eabd937acb3ab2ec79c1dc4942f9f556a4a772ab1a9f7db",
+  "initial_receipt_sha256": "05d5f7a8a8b5ff4c4f72c60958e5a686a26f446e84208f44b84b4607adb7ac51",
+  "capture_source": "replay",
+  "result": {
+    "schema": "dvidia.tidy-table-run/v1",
+    "reference_id": "30149d136dd31710a6ea87536af4844ee115510c206c41764dfdf3a71077a30a",
+    "seed": 0,
+    "initial": {
+      "A": "left",
+      "B": "center",
+      "C": "buffer"
+    },
+    "offsets_xy": {
+      "A": [
+        -0.00020203114270522793,
+        0.0007415376048700295
+      ],
+      "B": [
+        0.0007729098894408426,
+        0.00029689748258905635
+      ],
+      "C": [
+        -0.0003742531381956127,
+        -0.0005498344502107427
+      ]
+    },
+    "status": "completed",
+    "success": true,
+    "moves": [
+      {
+        "requested": {
+          "object": "C",
+          "from": "buffer",
+          "to": "right"
+        },
+        "call_start_elapsed_ms": 1725.3377919550985,
+        "verified": true,
+        "first_motion_ms": 4.182542208582163,
+        "motion_observation": "measured",
+        "object_id": "C",
+        "destination": "right",
+        "reason": "parked",
+        "first_motion_monotonic_s": 1820858.93617475,
+        "first_motion_sim_s": 0.026000000000000002,
+        "phases": [
+          {
+            "phase": "approach",
+            "sim_s": 0.0
+          },
+          {
+            "phase": "descend",
+            "sim_s": 6.44
+          },
+          {
+            "phase": "close",
+            "sim_s": 7.5
+          },
+          {
+            "phase": "probe",
+            "sim_s": 8.24
+          },
+          {
+            "phase": "lift",
+            "sim_s": 8.86
+          },
+          {
+            "phase": "transfer",
+            "sim_s": 10.06
+          },
+          {
+            "phase": "place",
+            "sim_s": 11.28
+          },
+          {
+            "phase": "seat",
+            "sim_s": 12.4
+          },
+          {
+            "phase": "release",
+            "sim_s": 12.780000000000001
+          },
+          {
+            "phase": "retreat",
+            "sim_s": 13.5
+          },
+          {
+            "phase": "park",
+            "sim_s": 14.280000000000001
+          }
+        ],
+        "peak_lift_m": 0.09959377756301159,
+        "bilateral_lift_dwell_s": 2.27,
+        "critical_contact_native_ticks": 0,
+        "settled_at_destination": true,
+        "control_steps": 832,
+        "wall_ms": 746.8081670813262,
+        "final_positions_m": {
+          "A": [
+            0.2997978840925267,
+            -0.054258531354497055,
+            0.07989224457978375
+          ],
+          "B": [
+            0.40077282513551377,
+            -0.05470317149614186,
+            0.07989224457978375
+          ],
+          "C": [
+            0.404599667453034,
+            0.054869643971175164,
+            0.07989224457978368
+          ]
+        }
+      }
+    ],
+    "decisions": [
+      {
+        "observation": {
+          "A": "left",
+          "B": "center",
+          "C": "buffer"
+        },
+        "plan": {
+          "status": "moves",
+          "moves": [
+            {
+              "object": "C",
+              "from": "buffer",
+              "to": "right"
+            }
+          ],
+          "reason": "A shortest zone sequence is available."
+        },
+        "planner_wall_ms": 0.10570813901722431,
+        "elapsed_wall_ms": 1725.3353339619935
+      },
+      {
+        "observation": {
+          "A": "left",
+          "B": "center",
+          "C": "right"
+        },
+        "plan": {
+          "status": "tidy",
+          "moves": [],
+          "reason": "Every object occupies an approved zone."
+        },
+        "planner_wall_ms": 0.045708147808909416,
+        "elapsed_wall_ms": 2499.257209012285
+      }
+    ],
+    "first_decision_ms": 1725.3353339619935,
+    "time_to_first_move_ms": 1729.5203341636807,
+    "elapsed_wall_ms": 2513.7817501090467,
+    "native_score": {
+      "success": true,
+      "assignments": {
+        "A": "left",
+        "B": "center",
+        "C": "right"
+      },
+      "satisfied": {
+        "A": true,
+        "B": true,
+        "C": true
+      },
+      "settled_samples": {
+        "A": 847,
+        "B": 847,
+        "C": 140
+      },
+      "initially_correct_max_displacement_m": {
+        "A": 1.5220166575513168e-10,
+        "B": 1.4757291707444787e-10
+      },
+      "critical_contact_native_ticks": 0,
+      "issued_control_steps": 832,
+      "physical_robot_ready": false
+    },
+    "camera_claimed_tidy": true,
+    "timing_scope": "Wall clock from local run after input validation through scene setup, RGB observation, planning and native actuation. Excludes historical reference capture, process startup and UI transport.",
+    "setup_wall_ms": 1660.2273751050234,
+    "reason": "The final table passed native verification.",
+    "motion_observation": "measured"
+  }
+}

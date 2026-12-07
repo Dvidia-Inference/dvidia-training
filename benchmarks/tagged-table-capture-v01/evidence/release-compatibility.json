@@ -1,0 +1,277 @@
+{
+  "scope": "Post-registration replay on all exact input bytes; no timing comparison.",
+  "cases": 44,
+  "matching": 44,
+  "inputs_zip_sha256": "12e304f27c69db0af90c4d432066720b0a8df93d0e476fd3160f00d12755ec33",
+  "source_sha256": {
+    "dvidia_training.table_capture": "5456291a1e7d9e00d969a028962aceac48dfafc5294f66ba4ea430f5f5e0d09e",
+    "dvidia_training.table_tag_observation": "98e5e2dffa6c6b67bdbb4a3258684370758076be49343362c1c3e495097bcad9"
+  },
+  "compared": "Admission, reason, index, survey and image hashes, accepted zones and centers; reopen each accepted capture with the release reader.",
+  "cases_detail": [
+    {
+      "id": "26120631-stable_shuffled",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120631-stable_tidy",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120631-stable_moving_camera",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120631-middle_occluded",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120631-last_occluded",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120631-zone_change",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120631-within_zone_motion",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120631-frozen_replay",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120631-shifted_base_datum",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120631-recover_occlusion",
+      "matches": true,
+      "accepted_index": 4,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120631-recover_zone_change",
+      "matches": true,
+      "accepted_index": 4,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120647-stable_shuffled",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120647-stable_tidy",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120647-stable_moving_camera",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120647-middle_occluded",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120647-last_occluded",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120647-zone_change",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120647-within_zone_motion",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120647-frozen_replay",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120647-shifted_base_datum",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120647-recover_occlusion",
+      "matches": true,
+      "accepted_index": 4,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120647-recover_zone_change",
+      "matches": true,
+      "accepted_index": 4,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120659-stable_shuffled",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120659-stable_tidy",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120659-stable_moving_camera",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120659-middle_occluded",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120659-last_occluded",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120659-zone_change",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120659-within_zone_motion",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120659-frozen_replay",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120659-shifted_base_datum",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120659-recover_occlusion",
+      "matches": true,
+      "accepted_index": 4,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120659-recover_zone_change",
+      "matches": true,
+      "accepted_index": 4,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120673-stable_shuffled",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120673-stable_tidy",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120673-stable_moving_camera",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120673-middle_occluded",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120673-last_occluded",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120673-zone_change",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120673-within_zone_motion",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120673-frozen_replay",
+      "matches": true,
+      "accepted_index": null,
+      "max_accepted_center_delta_mm": null
+    },
+    {
+      "id": "26120673-shifted_base_datum",
+      "matches": true,
+      "accepted_index": 2,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120673-recover_occlusion",
+      "matches": true,
+      "accepted_index": 4,
+      "max_accepted_center_delta_mm": 0.0
+    },
+    {
+      "id": "26120673-recover_zone_change",
+      "matches": true,
+      "accepted_index": 4,
+      "max_accepted_center_delta_mm": 0.0
+    }
+  ]
+}
