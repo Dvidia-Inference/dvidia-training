@@ -22,7 +22,7 @@ For the supported windows, both methods reported the final image's block centers
 
 ## Local timing
 
-The benchmark ran one serial process on arm64 macOS 26.5.2, Python 3.12.9 and OpenCV 5.0.0. Across all 36 fixed windows, importing one final file took **4.82 ms median and 7.10 ms p95**. A burst decision took **15.64 ms median and 23.69 ms p95**. The whole burst call, including writing the output receipt and retained images, took **16.73 ms median and 25.05 ms p95**. The single-image comparator returns an estimate in memory; the burst returns a durable capture. The clocks exclude image generation, real camera cadence, exposure, transport, and motion of an arm. [Timing and source hashes](evidence/summary.json)
+The benchmark ran one serial process on arm64 macOS 26.5.2, Python 3.12.9 and OpenCV 5.0.0. Across all 36 fixed windows, importing one final file took **4.82 ms median and 7.10 ms p95**. A burst decision took **15.64 ms median and 23.69 ms p95**. The whole burst call, including writing the output receipt and retained images, took **16.73 ms median and 25.05 ms p95**. The single-image comparator returns an estimate in memory. The burst returns a durable capture. The clocks exclude image generation, real camera cadence, exposure, transport, and motion of an arm. A live window of three distinct captures spans at least two acquisition intervals: about 67 ms at an evenly spaced 30 frames per second, before accounting for subsequent processing. [Timing and source hashes](evidence/summary.json)
 
 The registered integration run remembered a tidy capture and initialized native PiPER physics from the accepted shuffled capture. PiPER moved C from buffer to right, finished A and B in their approved zones, and recorded zero critical-contact ticks over 832 control steps. This is one simulation on a supported scene. [Native simulation result](evidence/native-smoke.json)
 
@@ -46,4 +46,3 @@ For the native integration check, install the arm extra, provide a working offsc
 python scripts/benchmark-table-capture.py --out my-current-capture-run
 python scripts/simulate-capture-benchmark-case.py --study my-current-capture-run --assets /path/to/robot-assets
 ```
-
