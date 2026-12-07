@@ -14,6 +14,7 @@ from .tidy_table_native import SLOTS, TOP_Z
 
 FIT_TAGS = (0, 1, 2, 3)
 CHECK_TAG = 4
+BASE_WITNESS_TAG = 5
 OBJECT_TAGS = {10: "A", 11: "B", 12: "C"}
 MAX_WORLD_ERROR_M = .0015
 MAX_PIXEL_ERROR = 2.
@@ -57,6 +58,9 @@ def _survey(raw, width, height):
             raise ValueError("The survey needs positions for anchor IDs 0 through 4.")
         world = {idx: _corners(_values(centers[str(idx)], (2,), "anchor position"), size)
                  for idx in (*FIT_TAGS, CHECK_TAG)}
+        if "base_witness_center_xy_m" in data:
+            center = _values(data["base_witness_center_xy_m"], (2,), "independent base marker position")
+            world[BASE_WITNESS_TAG] = _corners(center, size)
         fx, fy, cx, cy = _values(data["intrinsics_fx_fy_cx_cy"], (4,), "intrinsics")
         if min(fx, fy) <= 0 or not (0 <= cx < width and 0 <= cy < height):
             raise ValueError("Invalid focal length or principal point.")
@@ -98,6 +102,8 @@ def import_table_png(raw, survey_raw, *, pixel_digest=False):
     ids = [] if ids is None else ids.flatten().tolist()
     if len(ids) != len(set(ids)):
         raise ValueError("A tag ID appears more than once in the image.")
+    if BASE_WITNESS_TAG in world and BASE_WITNESS_TAG not in ids:
+        raise ValueError("The independently surveyed robot-base marker (ID 5) is missing.")
     if set(ids) != set(world) | set(OBJECT_TAGS):
         raise ValueError("A reference, check or block tag is missing or unexpected.")
     pixels = {idx: cv2.undistortPoints(points.astype(np.float64), matrix, distortion, P=matrix)
@@ -106,8 +112,8 @@ def import_table_png(raw, survey_raw, *, pixel_digest=False):
     fit_world = np.concatenate([world[i] for i in FIT_TAGS])
     fit_pixels = np.concatenate([pixels[i] for i in FIT_TAGS])
     hull = cv2.convexHull(fit_world.astype(np.float32))
-    if any(cv2.pointPolygonTest(hull, tuple(xy), False) < 0
-           for xy in [*SLOTS.values(), world[CHECK_TAG].mean(axis=0)]):
+    checks = [points.mean(axis=0) for idx, points in world.items() if idx not in FIT_TAGS]
+    if any(cv2.pointPolygonTest(hull, tuple(xy), False) < 0 for xy in [*SLOTS.values(), *checks]):
         raise ValueError("The fitted anchor frame must surround the work zones and check tag.")
     forward, _ = cv2.findHomography(fit_world, fit_pixels, method=0)
     if forward is None or not np.isfinite(forward).all() or np.linalg.cond(forward) > 1e8:
@@ -125,6 +131,8 @@ def import_table_png(raw, survey_raw, *, pixel_digest=False):
             raise ValueError("Invalid table camera registration.")
         errors[str(idx)] = {"max_mm": float(max(mm)), "max_px": float(max(px))}
         if max(mm) > MAX_WORLD_ERROR_M * 1000 or max(px) > MAX_PIXEL_ERROR:
+            if idx == BASE_WITNESS_TAG:
+                raise ValueError("The robot-base marker disagrees with the table survey. Check the board and base mounting.")
             raise ValueError(f"Tag {idx} failed the independent table check or anchor fit.")
     # Leave at least the observed anchor-fit discrepancy inside the tested envelope.
     # This margin describes registration agreement, not absolute physical accuracy.
@@ -157,6 +165,8 @@ def import_table_png(raw, survey_raw, *, pixel_digest=False):
             "fit_anchor_ids": list(FIT_TAGS), "independent_check_id": CHECK_TAG, "envelope_margin_m": margin_m,
             "image_size_px": [w, h], "exposure_age_ms": None,
             "import_wall_ms": (perf_counter() - started) * 1000}
+    if BASE_WITNESS_TAG in world:
+        observation["base_witness"] = {"id": BASE_WITNESS_TAG, **errors[str(BASE_WITNESS_TAG)]}
     if pixel_digest:
         observation["pixel_sha256"] = hashlib.sha256(image).hexdigest()
     return observation

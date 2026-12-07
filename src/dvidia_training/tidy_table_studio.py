@@ -101,16 +101,23 @@ def _photo_input(photo):
 
 
 def table_worker(kind, directory, assets, layout, allow_exchange, expected_reference=None, *,
-                 use_prepared=False, photo=None):
+                 use_prepared=False, photo=None, capture_path=None, capture_id=None):
     intake_started = perf_counter()
     from .tidy_table import capture_table, plan_table, remember_table, run_table_case
     observed = None
-    if photo is not None:
+    burst = None
+    if capture_path is not None:
+        from .table_capture import load_table_capture
+        if photo is not None or layout is not None:
+            raise ValueError("Choose a single table observation source.")
+        burst, observed = load_table_capture(capture_path, expected_id=capture_id)
+    elif photo is not None:
         from .table_tag_observation import import_table_image
         _photo_input(photo)
         if layout is not None:
             raise ValueError("Choose either a tagged photo or a simulated layout.")
         observed = import_table_image(Path(photo["image"]).expanduser(), Path(photo["survey"]).expanduser())
+    if observed is not None:
         import_ms = (perf_counter() - intake_started) * 1000
         layout = observed["initial"]
     layout = _validate_layout(layout, reference=kind == "remember")
@@ -177,6 +184,11 @@ def table_worker(kind, directory, assets, layout, allow_exchange, expected_refer
     record["scene_setup"] = setup
     if observed is not None:
         record["photo_intake"] = {"observation": observed, "import_wall_ms": import_ms}
+        if burst is not None:
+            record["photo_intake"]["capture_id"] = burst["id"]
+            record["photo_intake"]["capture_record_sha256"] = burst["record_sha256"]
+            record["photo_intake"]["capture_source"] = burst["source"]
+            record["photo_intake"]["capture_timing"] = burst["timing"]
         if kind == "tidy":
             first = next((move["first_motion_monotonic_s"] for move in result["moves"]
                           if move.get("first_motion_monotonic_s") is not None), None)
@@ -230,36 +242,80 @@ class TableStudio:
         with self.server.lock:
             value = table_state(self.server.directory)
             error = None
+            capture = None
             if self.future is not None and self.future.done():
                 failure = self.future.exception()
                 error = str(failure)[:1500] if failure is not None else None
+                if self.kind == "capture" and failure is None:
+                    capture = self.future.result()
             self.server.refresh()
             other_busy = self.server.robot.busy() or bool(self.server.job and self.server.job["status"] == "running")
             return {**value, "busy": self.busy(), "other_busy": other_busy,
-                    "operation": self.kind, "error": error, "assets": self.assets}
+                    "operation": self.kind, "capture": capture, "error": error, "assets": self.assets}
+
+    def _check_available(self):
+        if self.closing:
+            raise RuntimeError("Training Studio is closing.")
+        self.server.refresh()
+        if self.busy() or self.server.robot.busy() or (self.server.job and self.server.job["status"] == "running"):
+            raise RuntimeError("One CPU job is already running. Wait for its outcome.")
+
+    def submit_capture(self, body):
+        from .table_capture import capture_table_burst
+        if type(body) is not dict or set(body) not in ({"survey", "camera"}, {"survey", "frames"}):
+            raise ValueError("Choose a camera or a recorded sequence and its survey.")
+        survey = body["survey"]
+        def local_file(value):
+            return (isinstance(value, str) and bool(value.strip()) and len(value) <= 8192
+                    and "://" not in value and all(ord(c) >= 32 for c in value))
+        if not local_file(survey):
+            raise ValueError("Supply a local table survey file.")
+        if "camera" in body:
+            if type(body["camera"]) is not int or not 0 <= body["camera"] <= 255:
+                raise ValueError("Choose a local camera index from 0 to 255.")
+            source = {"camera": body["camera"]}
+        else:
+            frames = body["frames"]
+            if type(frames) is not list or not 3 <= len(frames) <= 9 or not all(map(local_file, frames)):
+                raise ValueError("Supply three to nine local PNG files in capture order.")
+            source = {"frames": [Path(name).expanduser() for name in frames]}
+        key = uuid.uuid4().hex
+        output = self.server.directory / "tables" / "captures" / key
+        with self.server.lock:
+            self._check_available()
+            self.future = self.server.pool.submit(capture_table_burst, Path(survey).expanduser(),
+                                                  output, capture_id=key, **source)
+            self.kind = "capture"
+        return {"operation": "capture", "status": "running", "id": key}
 
     def submit(self, kind, body):
-        source = "photo" if isinstance(body, dict) and "photo" in body else "layout"
+        if type(body) is not dict:
+            raise ValueError("The table request is incomplete.")
+        source = next((s for s in ("photo", "capture_id") if s in body), "layout")
         expected = {source, "assets", "allow_exchange" if kind == "remember" else "reference_id"}
         if type(body) is not dict or set(body) != expected:
             raise ValueError("The table request is incomplete.")
         photo = _photo_input(body["photo"]) if source == "photo" else None
-        layout = None if photo else _validate_layout(body["layout"], reference=kind == "remember")
-        needs_assets = kind == "tidy" or (kind == "remember" and not photo)
+        capture_id = body.get("capture_id")
+        capture_args = {}
+        if source == "capture_id":
+            if not isinstance(capture_id, str) or len(capture_id) != 32 or any(c not in "0123456789abcdef" for c in capture_id):
+                raise ValueError("Select a verified table capture.")
+            capture_args = {"capture_path": self.server.directory / "tables" / "captures" / capture_id,
+                            "capture_id": capture_id}
+        layout = _validate_layout(body["layout"], reference=kind == "remember") if source == "layout" else None
+        needs_assets = kind == "tidy" or (kind == "remember" and source == "layout")
         assets = _local_path(body["assets"], "PiPER assets") if needs_assets else self.assets
         if kind == "remember" and type(body["allow_exchange"]) is not bool:
             raise ValueError("Choose whether blocks A and B may trade places.")
         with self.server.lock:
-            if self.closing:
-                raise RuntimeError("Training Studio is closing.")
-            state = self.state()
-            if state["busy"] or state["other_busy"]:
-                raise RuntimeError("One CPU job is already running. Wait for its outcome.")
-            if kind in ("tidy", "preview") and (not state["reference"] or body["reference_id"] != state["reference"]["id"]):
+            self._check_available()
+            saved = _latest(self.server.directory / "tables", "references")
+            if kind in ("tidy", "preview") and (not saved or body["reference_id"] != saved["id"]):
                 raise ValueError("Load the current remembered table before tidying.")
             self.future = self.server.pool.submit(table_worker, kind, self.server.directory, assets,
                                                   layout, body.get("allow_exchange", False), body.get("reference_id"),
-                                                  use_prepared=True, photo=photo)
+                                                  use_prepared=True, photo=photo, **capture_args)
             self.kind = kind
             self.assets = str(assets)
         return {"operation": kind, "status": "running"}
@@ -268,6 +324,12 @@ class TableStudio:
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Remember a simulated table and tidy it with PiPER.")
     actions = parser.add_subparsers(dest="command", required=True)
+    capture = actions.add_parser("capture", help="Record a stable tagged table from a local camera or PNG replay.")
+    capture.add_argument("--survey", required=True, type=Path, help="Measured camera and tabletop survey JSON.")
+    capture.add_argument("--output", required=True, type=Path, help="New directory for the receipt and accepted frames.")
+    acquisition = capture.add_mutually_exclusive_group(required=True)
+    acquisition.add_argument("--camera", type=int, help="Open this local camera device index for the burst.")
+    acquisition.add_argument("--frames", type=Path, nargs="+", help="Replay one to nine PNGs in the listed order.")
     for kind in ("remember", "tidy", "inspect", "preview"):
         command = actions.add_parser(kind)
         command.add_argument("--directory", type=Path, default=DEFAULT_DIRECTORY, help="Shared Training Studio directory.")
@@ -276,28 +338,38 @@ def main(argv=None):
             source = command.add_mutually_exclusive_group()
             source.add_argument("--layout", help="Positions of blocks A,B,C in order: left, center, right or buffer.")
             source.add_argument("--image", help="Recorded image of the surveyed, tagged blocks.")
+            source.add_argument("--capture", type=Path, help="Directory containing a previously accepted capture.")
             command.add_argument("--survey", help="Survey JSON for the tagged tabletop.")
         if kind == "remember":
             command.add_argument("--exchange-ab", action="store_true", help="Accept A and B in each other's home zones.")
     args = parser.parse_args(argv)
     try:
-        if args.command == "inspect":
+        if args.command == "capture":
+            from .table_capture import capture_table_burst
+            record = capture_table_burst(args.survey, args.output, camera=args.camera, frames=args.frames)
+        elif args.command == "inspect":
             record = table_state(args.directory)
         else:
             from .tidy_table import OBJECTS
             if bool(args.image) != bool(args.survey):
                 raise ValueError("Use --image and --survey together.")
             photo, layout = None, None
-            if args.image:
+            if args.capture:
+                record = table_worker(args.command, args.directory, args.assets, None,
+                                      getattr(args, "exchange_ab", False), capture_path=args.capture)
+            elif args.image:
                 photo = {"image": args.image, "survey": args.survey}
             else:
                 parts = [part.strip() for part in (args.layout or "left,center,right").split(",")]
                 if len(parts) != len(OBJECTS):
                     raise ValueError("Use three comma-separated zones in A,B,C order.")
                 layout = dict(zip(OBJECTS, parts))
-            record = table_worker(args.command, args.directory, args.assets, layout,
-                                  getattr(args, "exchange_ab", False), photo=photo)
+            if not args.capture:
+                record = table_worker(args.command, args.directory, args.assets, layout,
+                                      getattr(args, "exchange_ab", False), photo=photo)
         print(json.dumps(record, allow_nan=False, indent=2))
+        if args.command == "capture" and record["status"] == "refused":
+            return 1
         if args.command == "tidy" and not record["result"].get("success"):
             return 1
         return 0
