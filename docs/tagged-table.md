@@ -23,6 +23,28 @@ The importer fits the table projection from 16 corners on IDs 0–3 after lens c
 
 The import returns planar block centers. Single-frame geometry assumes the blocks rest on the table and the tags are mounted as surveyed. It cannot verify cube mass, identify unmarked obstacles or establish image freshness. A physical accuracy study needs independently measured block-center ground truth. Measure p50 and p95 position error, false acceptance of invalid layouts and the rate of abstention across viewpoints, lighting changes and partial occlusions. Timestamp exposure and simulator admission on the same clock to measure capture-to-simulation latency.
 
+## Capture a stable observation
+
+In Training Studio choose **Local camera**, select its device number, enter the path to the measured survey, and press **Capture table**. The camera opens on that button press. To try the same admission check offline, choose **Recorded PNG sequence** and enter three to nine local paths in acquisition order. The [Hugging Face kit](https://huggingface.co/datasets/Dvidia/piper-table-capture-v01) contains two generated sequences.
+
+The workflow accepts the first three consecutive frames that pass registration, have distinct decoded pixels, agree on every zone and differ by at most 1.5 mm for each block center. A failed observation clears that window. The receipt retains the decision for each attempted frame. On acceptance, the local capture folder also stores the three PNGs and their survey. Remember, preview and tidy recheck them before use.
+
+```sh
+dvidia-train table capture --camera 0 --survey measured-survey.json --output tidy-capture
+dvidia-train table remember --capture tidy-capture
+dvidia-train table capture --camera 0 --survey measured-survey.json --output current-capture
+dvidia-train table preview --capture current-capture
+dvidia-train table tidy --capture current-capture --assets robot-assets
+```
+
+Each capture needs a new output directory. To replay a sequence, substitute `--frames a.png b.png c.png` for `--camera 0`. Camera receipts time the capture request and the return of each OpenCV camera read on the host clock. Exposure time, driver buffering, and the age of a recorded PNG remain unknown. Pixel differences alone cannot prove that a scene is fresh.
+
+### Check the board against the robot base
+
+For a board that might slide between sessions, print the [additional 22 mm marker](../examples/tagged-table/base-marker.pdf) at actual size. Mount ID 5 on its own support rigidly attached to the robot base. Put its center inside the anchor frame at block-top height, orient it like the fixed tags, and measure its XY directly from the base. Add `"base_witness_center_xy_m": [x, y]` in metres to the survey. The fit uses IDs 0–3. The software checks ID 4 on the board and all four corners of ID 5 separately. A missing or inconsistent base marker refuses the observation.
+
+In four generated trials with a 7 mm board shift, this extra marker rejected all four wrong layouts. Moving ID 5 together with the board made all four errors invisible again. [Paired study](../benchmarks/table-base-witness-v01/README.md)
+
 ## Timing and accuracy of these fixtures
 
 The included run used Python 3.12.9, OpenCV 5.0.0 with 10 OpenCV threads, and arm64 macOS. Across 40 warm in-process calls alternating between the two files, median import time was **2.35 ms** and p95 was **2.75 ms**. The maximum block-center error against the generated coordinates was **0.324 mm** in the reference view and **0.159 mm** in the moved view. The receipt contains individual elapsed times and held-out marker errors. [Timing receipt](../benchmarks/tagged-table-import-v01.json)

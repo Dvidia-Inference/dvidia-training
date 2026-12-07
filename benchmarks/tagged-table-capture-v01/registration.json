@@ -1,0 +1,30 @@
+{
+  "schema": "dvidia.tagged-table-capture-registration/v1",
+  "date": "2026-12-06",
+  "experiment": "Admission of a known tagged tabletop from a short recorded burst",
+  "reference_source": "8ec29847452ee6cceffe49b9f3c83b8d84ec8497",
+  "setting": "Three upright 40 mm simulated cubes, 22 mm coplanar ArUco tags, 960x720 synthetic grayscale PNGs. No real people, cameras, exposures or actuator commands.",
+  "group_seeds": [26120631, 26120647, 26120659, 26120673],
+  "groups": "Four distinct placement and viewpoint draws, shared by conditions within each group. Slots in robot-base metres: left [0.30,-0.055], center [0.40,-0.055], right [0.40,0.055], buffer [0.30,0.055]. Random nominal XY offsets at most 1 mm per axis. Generate from NumPy default_rng with the group seed. Vary image perspective with deterministic pixel warps and add slight background illumination variation. No development on these frames, parameter changes, excluded trials or replacements.",
+  "fixed_windows": [
+    {"id": "stable_shuffled", "expected_admit": true, "design": "C in buffer with all tags available; small camera-view jitter."},
+    {"id": "stable_tidy", "expected_admit": true, "design": "C on the right with all tags available; small camera-view jitter."},
+    {"id": "stable_moving_camera", "expected_admit": true, "design": "C in buffer, changing between two camera perspectives while blocks remain still."},
+    {"id": "middle_occluded", "expected_admit": false, "design": "Block C tag absent in frame 2 only."},
+    {"id": "last_occluded", "expected_admit": false, "design": "Block C tag absent in frame 3 only."},
+    {"id": "zone_change", "expected_admit": false, "design": "C moves from right to buffer before frame 3."},
+    {"id": "within_zone_motion", "expected_admit": false, "design": "C x offset through [-2.5, 0, 2.5] mm inside the buffer; y remains at nominal group offset."},
+    {"id": "frozen_replay", "expected_admit": false, "design": "Repeat frame 1 pixels for all three inputs; vary lossless PNG compression across files."},
+    {"id": "shifted_base_datum", "expected_admit": false, "design": "Physically translate every fixed marker and every cube 7 mm in base X, leaving submitted survey unchanged. All physical cube centers then exceed the registered 4 mm slot envelope. The independent check tag moves with the rest of the board."}
+  ],
+  "fixed_decision": "9 conditions x 4 groups = 36 paired decisions. Stable policy gets three PNGs. Baseline gets the final PNG of the same window. The common target is a currently verified table with three distinct, complete, geometrically stable views and valid surveyed robot-base geometry. Truth comes from the generator before image decoding; a valid instantaneous observation alone cannot establish that target. Report both errors and abstentions against this target and raw decisions. Alternate policy order by fixed condition/group index.",
+  "recovery": [
+    {"id": "recover_occlusion", "arrangement": "C in buffer, absent in frame 2 then visible in frames 3,4,5", "earliest_valid_zero_based": 4},
+    {"id": "recover_zone_change", "arrangement": "C on right in frames 1,2, then in buffer in frames 3,4,5", "earliest_valid_zero_based": 4}
+  ],
+  "recovery_budget": "Two five-frame cases in each of the four groups. Score the exact first admitted index using the stable policy. Retain all late, missing and premature admissions. Report these eight cases separately.",
+  "stable_rule": "First three consecutive usable, pixel-distinct frames with every cube in the same zone and its largest pairwise planar center separation <=1.5 mm. Rejections break continuity.",
+  "timing": "One serial resident Python process. Exclude interpreter startup, synthetic image generation and survey generation. From before the public capture call through receipt persistence, time all 36 bursts, inclusive of acceptance/refusal. Also report internal decision time and one-frame import call duration separately. These are local clocks on prerecorded PNGs; sensor exposure, sensor buffers, transport, inter-frame live wait and physical robot motion are unknown. No retries or timing outlier removal.",
+  "outputs": "Inputs and input digests, one row per fixed window or recovery, admission/refusal, final estimate and ground-truth centers, max accepted center error, frame index, local timing and reasons. Summarize fixed-window confusion counts, rates with denominators, paired outcome changes, timing p50/p95 and recovery results. Scores cover designed cases on four layouts, not a deployment error-rate estimate.",
+  "native_smoke": "For group 26120631 only, import the accepted selected PNG and survey from stable_tidy as the remembered goal; import stable_shuffled and run PiPER once in simulation under the same supported scene. Report whether C was placed and whether other blocks stayed correct. This integration check is separate from admission accuracy and timing. No hardware camera or robot."
+}

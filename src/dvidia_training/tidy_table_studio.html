@@ -33,6 +33,8 @@ code,pre{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}pre{white-s
 #run-summary{font-size:17px}dl{display:flex;flex-wrap:wrap;gap:25px;margin:12px 0}dt{color:var(--dim);font-size:13px}dd{margin:2px 0;font-variant-numeric:tabular-nums}footer{padding:10px 0 32px}
 .views{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.views figure{margin:0;flex:0 1 215px}.views img{display:block;width:100%;height:auto;aspect-ratio:4/3;background:#ecebe3;border:1px solid var(--line);border-radius:6px}.views figcaption{font-size:13px;color:var(--dim);margin-top:4px}
 [hidden]{display:none!important}
+textarea{width:100%;resize:vertical;font:inherit;border:1px solid #a5ad9c;border-radius:5px;background:#fffef8;padding:8px}
+#capture-input button{margin-top:12px}
 @media(max-width:480px){.board{gap:5px;padding:8px}.slot{min-height:65px}.slot small{font-size:12px}.controls button{width:100%}.grid{gap:8px}.grid label{flex:1;display:grid}.grid select{width:100%;min-width:0}header a{font-size:14px}}
 </style>
 </head>
@@ -42,7 +44,7 @@ code,pre{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}pre{white-s
 <h1>Table memory</h1>
 <p class="intro">Show PiPER where three blocks belong. Change the setup and see which moves it can finish.</p>
 <section aria-labelledby="layout-title">
-<div class="controls"><h2 id="layout-title">Table setup</h2><label>Source <select id="source" disabled><option value="layout">Simulated layout</option><option value="photo">Tagged table photo</option></select></label></div>
+<div class="controls"><h2 id="layout-title">Table setup</h2><label>Source <select id="source" disabled><option value="layout">Simulated layout</option><option value="photo">Tagged table photo</option><option value="camera">Local camera</option><option value="replay">Recorded PNG sequence</option></select></label></div>
 <div id="layout-input">
 <label>Arrangement <select id="preset" disabled><option value="home">A · B · C</option><option value="swap">Swap A and B</option><option value="cycle">Cycle all three</option><option value="buffer">C in buffer</option><option value="custom" disabled>Custom</option></select></label>
 <div class="board" id="board" aria-label="Selected starting zones"></div>
@@ -50,9 +52,18 @@ code,pre{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}pre{white-s
 <p class="hint">Each action starts a fresh local MuJoCo simulation in this layout. The camera observes the blocks after they settle.</p>
 </div>
 <div id="photo-input" hidden>
+<div id="single-photo">
 <label for="photo-path">Photo on this computer</label><input id="photo-path" type="text" spellcheck="false" placeholder="/path/to/table.png">
+</div>
 <label for="survey-path">Table survey file</label><input id="survey-path" type="text" spellcheck="false" placeholder="/path/to/survey.json">
-<p class="hint">Use a photo of the surveyed tags and three marked blocks. Remember saves the observed zones. Tidy places the observed blocks in the simulator and runs PiPER there.</p>
+<p class="hint" id="photo-hint">Use a photo of the surveyed tags and three marked blocks. Tidy runs PiPER in simulation.</p>
+<div id="capture-input" hidden>
+<div id="camera-settings"><label for="camera-index">Camera number</label> <input id="camera-index" type="number" min="0" max="255" step="1" value="0">
+<p class="hint">Capture opens the camera on this computer. Keep the three blocks still and every surveyed tag visible.</p></div>
+<div id="replay-settings"><label for="replay-files">Recorded PNG paths in order</label><textarea id="replay-files" rows="3" spellcheck="false" placeholder="One local path per line"></textarea><p class="hint">Choose three to nine frames of the surveyed table.</p></div>
+<button id="capture-button" disabled>Capture table</button>
+<p id="capture-feedback" class="status" role="status" aria-live="polite"></p>
+</div>
 </div>
 </section>
 <section aria-labelledby="reference-title">
@@ -89,6 +100,10 @@ let connected = false;
 let touched = false;
 let firstLoad = true;
 let active = false;
+let requestedCapture = null;
+let acceptedCapture = null;
+const isBurst = () => ['camera','replay'].includes(byId('source').value);
+const replayFiles = () => byId('replay-files').value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 const choices = {};
 for (const obj of objects) {
   const label = document.createElement('label');
@@ -120,17 +135,32 @@ function draw() {
 }
 function controls() {
   const off = pending || !connected;
-  const photo = byId('source').value === 'photo';
+  const source = byId('source').value;
+  const photo = source === 'photo';
+  const burst = isBurst();
   const validPhoto = Boolean(byId('photo-path').value.trim() && byId('survey-path').value.trim());
   byId('source').disabled = off;
-  byId('layout-input').hidden = photo;
-  byId('photo-input').hidden = !photo;
+  byId('layout-input').hidden = source !== 'layout';
+  byId('photo-input').hidden = source === 'layout';
+  byId('single-photo').hidden = !photo;
+  byId('photo-hint').hidden = !photo;
+  byId('capture-input').hidden = !burst;
+  byId('camera-settings').hidden = source !== 'camera';
+  byId('replay-settings').hidden = source !== 'replay';
+  byId('camera-index').disabled = off;
+  byId('replay-files').disabled = off;
+  const validInput = source === 'replay' ? replayFiles().length >= 3 && replayFiles().length <= 9 :
+    byId('camera-index').value !== '' && byId('camera-index').validity.valid;
+  byId('capture-button').textContent = source === 'camera' ? 'Capture table' : 'Check recorded frames';
+  byId('capture-button').disabled = off || !byId('survey-path').value.trim() || !validInput;
   byId('photo-path').disabled = off;
   byId('survey-path').disabled = off;
   for (const el of [...Object.values(choices),byId('assets'),byId('preset'),byId('exchange')]) el.disabled = off;
-  byId('remember').disabled = off || (photo ? !validPhoto : Object.values(layout).includes('buffer') || !byId('assets').value.trim());
-  byId('tidy').disabled = off || !saved || !byId('assets').value.trim() || (photo && !validPhoto);
-  byId('preview').disabled = off || !saved || (photo && !validPhoto);
+  const ready = burst ? Boolean(acceptedCapture) : !photo || validPhoto;
+  const bufferUsed = Object.values(burst && acceptedCapture ? acceptedCapture.observation.initial : layout).includes('buffer');
+  byId('remember').disabled = off || !ready || (source === 'layout' && !byId('assets').value.trim()) || (!photo && bufferUsed);
+  byId('tidy').disabled = off || !saved || !byId('assets').value.trim() || !ready;
+  byId('preview').disabled = off || !saved || !ready;
 }
 function changed() {
   touched = true; showFrame('run', null); byId('outcome').hidden = true; byId('error').hidden = true;
@@ -141,12 +171,18 @@ byId('preset').addEventListener('change', () => {
   layout = Object.fromEntries(objects.map((obj, i) => [obj, layouts[byId('preset').value][i]])); changed();
 });
 byId('assets').addEventListener('input', controls);
-byId('source').addEventListener('change', changed);
-for (const id of ['photo-path','survey-path']) byId(id).addEventListener('input', changed);
+function changeSource() {
+  requestedCapture = null; acceptedCapture = null;
+  byId('capture-feedback').textContent = '';
+  changed();
+}
+byId('source').addEventListener('change', changeSource);
+for (const id of ['photo-path','survey-path','camera-index','replay-files']) byId(id).addEventListener('input', changeSource);
 function referenceText() {
   if (!saved) return 'Choose an arrangement that you want PiPER to remember. Leave the buffer free.';
   const observed = saved.capture.observation;
-  return (saved.photo_intake ? 'From the tagged photo · ' : '') + objects.map(obj => obj + ' in ' + observed[obj]).join(' · ') +
+  const from = saved.photo_intake?.capture_id ? 'From the verified capture · ' : saved.photo_intake ? 'From the tagged photo · ' : '';
+  return from + objects.map(obj => obj + ' in ' + observed[obj]).join(' · ') +
          (saved.allow_exchange ? '. A and B may trade places.' : '. Each block has its own zone.');
 }
 function showFrame(kind, record) {
@@ -190,8 +226,14 @@ function showResult(run) {
     no_move_requested:'No move requested'}[result.motion_observation] || 'No measured motion';
   const timings = [['First simulated arm motion', milliseconds(result.time_to_first_move_ms, motion)],
       ['First decision', milliseconds(result.first_decision_ms)], ['Simulation wall time', milliseconds(result.elapsed_wall_ms)]];
-  if (run.photo_intake) timings.unshift(['Photo to simulation input', milliseconds(run.photo_intake.import_wall_ms)],
-    ['Photo to first simulated motion', milliseconds(run.photo_intake.file_to_first_motion_ms, motion)]);
+  const intake = run.photo_intake;
+  if (intake?.capture_id) {
+    timings.unshift(['Saved capture verification', milliseconds(intake.import_wall_ms)],
+      ['Saved capture to first simulated motion', milliseconds(intake.file_to_first_motion_ms, motion)]);
+  } else if (intake) {
+    timings.unshift(['Photo to simulation input', milliseconds(intake.import_wall_ms)],
+      ['Photo to first simulated motion', milliseconds(intake.file_to_first_motion_ms, motion)]);
+  }
   for (const [name, value] of timings) {
     const group = document.createElement('div'); const dt = document.createElement('dt'); const dd = document.createElement('dd');
     dt.textContent = name; dd.textContent = value; group.append(dt, dd); metrics.append(group);
@@ -227,7 +269,7 @@ function errorMessage(message) {
 }
 async function refresh() {
   try {
-    const state = await request('state');
+    const state = await request(requestedCapture ? 'state/' + requestedCapture : 'state');
     connected = true; pending = state.busy || state.other_busy; saved = state.reference;
     if (firstLoad) {
       byId('assets').value = state.assets;
@@ -238,13 +280,41 @@ async function refresh() {
     }
     byId('reference-text').textContent = referenceText();
     showFrame('ref', saved);
-    if (state.error) errorMessage(state.error);
+    if (state.error) {
+      if (requestedCapture) {
+        requestedCapture = null; acceptedCapture = null;
+        byId('capture-feedback').textContent = '';
+      }
+      errorMessage(state.error);
+    }
     else if (pending) {
       byId('status').textContent = state.other_busy ? 'Waiting for the other Studio job.' :
-        ({remember:'Observing the reference table…',preview:'Reading the arrangement and planning moves…',tidy:'Observing the table and running PiPER…'}[state.operation] || 'Working…');
+        ({capture:'Checking the table across frames…',remember:'Observing the reference table…',preview:'Reading the arrangement and planning moves…',tidy:'Observing the table and running PiPER…'}[state.operation] || 'Working…');
     } else {
       byId('status').textContent = saved ? 'Reference saved locally.' : 'Remember an arrangement to start.';
-      if (!touched || active) {
+      if (requestedCapture) {
+        const receipt = state.capture;
+        acceptedCapture = receipt?.id === requestedCapture && receipt.status === 'accepted' ? receipt : null;
+        requestedCapture = null;
+        const feedback = byId('capture-feedback');
+        if (acceptedCapture) {
+          feedback.textContent = 'Verified · ' + objects.map(o => o + ' in ' + receipt.observation.initial[o]).join(' · ') +
+            ' · ' + receipt.timing.decision_wall_ms.toFixed(1) + ' ms to decide';
+          byId('status').textContent = saved ? 'Choose Preview moves or Tidy this table.' : 'You can now remember this table.';
+        } else {
+          const reasons = {waiting_for_frames:'Three consecutive valid frames are needed.',
+            insufficient_stable_frames:'Three consecutive valid frames are needed.',
+            camera_unavailable:'The camera could not be opened. Check the device number and camera permission.',
+            camera_deadline:'The camera took too long. Check the camera and try again.',
+            duplicate_pixels:'The frames repeat identical pixels. Supply distinct observations.',
+            zone_change:'A block changed zones during the capture.',
+            position_drift:'A block moved more than 1.5 mm during the capture.'};
+          const detail = receipt?.frames.at(-1)?.detail ||
+            (receipt?.reason === 'waiting_for_frames' && receipt.frames.findLast(frame => frame.detail)?.detail);
+          feedback.textContent = 'Capture unavailable. ' + (detail || reasons[receipt?.reason] || 'Check the tags and capture the table again.');
+          byId('status').textContent = '';
+        }
+      } else if (!touched || active) {
         if (state.operation === 'preview' && state.preview) showPreview(state.preview);
         else if (state.run) showResult(state.run);
         else if (state.preview) showPreview(state.preview);
@@ -259,13 +329,29 @@ async function act(kind) {
   const body = {assets:byId('assets').value.trim()};
   if (byId('source').value === 'photo') {
     body.photo = {image:byId('photo-path').value.trim(), survey:byId('survey-path').value.trim()};
-  } else body.layout = {...layout};
+  } else if (isBurst()) body.capture_id = acceptedCapture.id;
+  else body.layout = {...layout};
   if (kind === 'remember') body.allow_exchange = byId('exchange').checked; else body.reference_id = saved.id;
   pending = true; active = true; controls(); byId('outcome').hidden = true; byId('error').hidden = true;
   showFrame('run', null); byId('status').textContent = kind === 'tidy' ? 'Starting simulation…' : 'Reading the table…';
   try { await request(kind, body); await refresh(); }
   catch (error) { pending = false; active = false; errorMessage(error.message); controls(); }
 }
+byId('capture-button').onclick = async () => {
+  acceptedCapture = null; requestedCapture = null; touched = true;
+  pending = true; active = false; controls();
+  byId('error').hidden = true; byId('outcome').hidden = true; showFrame('run', null);
+  byId('capture-feedback').textContent = 'Checking consecutive frames…';
+  const body = {survey:byId('survey-path').value.trim()};
+  if (byId('source').value === 'camera') body.camera = Number(byId('camera-index').value);
+  else body.frames = replayFiles();
+  try {
+    requestedCapture = (await request('capture', body)).id;
+    await refresh();
+  } catch (error) {
+    pending = false; byId('capture-feedback').textContent = ''; errorMessage(error.message); controls();
+  }
+};
 byId('remember').onclick = () => act('remember');
 byId('preview').onclick = () => act('preview');
 byId('tidy').onclick = () => act('tidy');

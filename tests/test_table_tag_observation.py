@@ -66,6 +66,21 @@ class TableTagImageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Tag 4"):
             import_table_image(self.render(), self.survey)
 
+    def test_base_witness_must_remain_registered_when_the_board_moves(self):
+        base_xy = [.345, -.020]
+        calibrated = self.folder / "base.json"
+        calibrated.write_text(json.dumps({**json.loads(self.survey.read_bytes()), "base_witness_center_xy_m":base_xy}))
+        with self.assertRaisesRegex(ValueError, "base marker .*missing"):
+            import_table_image(self.render(), calibrated)
+        self.placements[5] = base_xy
+        observed = import_table_image(self.render(moved_camera=True), calibrated)
+        self.assertEqual(observed["base_witness"]["id"], 5)
+        self.assertEqual(observed["fit_anchor_ids"], [0, 1, 2, 3])
+        self.placements = {i:(xy[0]+.007, xy[1]) for i, xy in self.placements.items() if i != 5}
+        self.placements[5] = base_xy
+        with self.assertRaisesRegex(ValueError, "base marker disagrees"):
+            import_table_image(self.render(moved_camera=True), calibrated)
+
     def test_calibrated_radial_distortion_applies_to_observed_corners(self):
         import cv2
         calibration = json.loads(self.survey.read_bytes())

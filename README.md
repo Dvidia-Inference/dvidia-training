@@ -6,7 +6,7 @@
 
 [Recorded demo](https://huggingface.co/spaces/Dvidia/dvidia-training) · [Synthetic datasets](https://huggingface.co/datasets/Dvidia/dvidia-training-examples) · [Pilot models](https://huggingface.co/Dvidia/dvidia-training-pilot)
 
-**[Remember this table](docs/tidy-table.md)** in Training Studio. Save a tidy reference, preview the moves from a surveyed tagged photo, then watch PiPER attempt them in simulation. On 12 matched shuffled starts, reusing the scene cut median time to first simulated movement from 390 to 56 ms. Both versions completed the same six shuffles. [Benchmark and all outcomes](benchmarks/tidy-table-reuse-v01/README.md)
+**[Remember this table](docs/tidy-table.md)** in Training Studio. Capture three agreeing observations from a local camera or replay recorded PNGs, remember the layout, then preview and simulate PiPER’s moves. An optional marker attached to the robot base checks whether the board moved after calibration. [Capture kit and measurements on Hugging Face](https://huggingface.co/datasets/Dvidia/piper-table-capture-v01)
 
 **[Record paired demonstrations in Godot](docs/godot-demonstration-v02.md).**
 Control the simulated PiPER's position and gripper, record synchronized native

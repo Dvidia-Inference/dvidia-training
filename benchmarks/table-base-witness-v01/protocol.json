@@ -1,0 +1,13 @@
+{
+  "schema": "dvidia.table-base-witness-study/v1",
+  "registered": "2026-12-06",
+  "scope": "Generated planar table images. The terminal frame contains C in the buffer. No physical camera or hardware.",
+  "training_source_base": "8ec29847452ee6cceffe49b9f3c83b8d84ec8497",
+  "seeds": [61206011, 61206023, 61206037, 61206049],
+  "conditions": ["aligned", "camera_repositioned", "board_plus_7mm", "witness_hidden", "witness_moves_with_board"],
+  "cases": "Each seed is used in all five conditions. Run both configurations once per condition, 20 paired cases. Each burst has three independently rasterized frames with small changing camera homographies. Identical object/board geometry, camera transforms and seed within each pair. Only the additional visible tag and its declared survey field differ. The original survey rejects extra tags, so its variant has no marker 5.",
+  "fixture": "Keep the original planar slot layout and survey. A independent rigid support holds tag 5 at [0.345,-0.020] m in robot coordinates in all but the deliberately mis-mounted control. Use 22 mm square, same plane/orientation as table markers. Per-seed per-block jitter drawn uniform +/-0.0004 m per axis about the existing example. Board displacement +0.007 m along base X moves all objects and markers 0 through 4 together.",
+  "predictions": "Aligned and repositioned views should be accepted by both variants. A base-fixed witness should reject a displaced board and a missing witness. If the witness moves with the board, both should still admit an inaccurate layout. Count abstention on missing witness separately from common-datum false acceptance.",
+  "metrics": "Admission or refusal, final truth-vs-observed centre error for each block when admitted, residuals of the separately mounted witness if available. Scope latency as local stored-image compute when recorded. No tuning or replacement of failed cases.",
+  "stopping_rule": "Report all 20 pairs once. A rejected frame must not produce a usable capture."
+}

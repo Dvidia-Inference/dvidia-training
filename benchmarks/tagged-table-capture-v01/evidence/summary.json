@@ -1,0 +1,64 @@
+{
+  "schema": "dvidia.table-capture-benchmark/v1",
+  "fixed_windows": 36,
+  "supported_fixed_windows": 12,
+  "policies": {
+    "single": {
+      "counts": {
+        "true_accept": 12,
+        "false_accept": 19,
+        "true_refuse": 5,
+        "false_refuse": 0
+      },
+      "call_wall_ms": {
+        "n": 36,
+        "p50": 4.8164375,
+        "p95": 7.09622925
+      },
+      "max_center_error_on_true_accept_mm": 0.4178774805791252
+    },
+    "burst": {
+      "counts": {
+        "true_accept": 12,
+        "false_accept": 4,
+        "true_refuse": 20,
+        "false_refuse": 0
+      },
+      "call_wall_ms": {
+        "n": 36,
+        "p50": 16.7282295,
+        "p95": 25.047416249999998
+      },
+      "max_center_error_on_true_accept_mm": 0.4178774805791252
+    }
+  },
+  "burst_improves_decision": 15,
+  "burst_worsens_decision": 0,
+  "burst_internal_decision_ms": {
+    "n": 36,
+    "p50": 15.6406875,
+    "p95": 23.68753175
+  },
+  "recovery_windows": 8,
+  "exact_recovery_index": 8,
+  "exposure_to_decision_ms": null,
+  "software": {
+    "python": "3.12.9",
+    "platform": "Darwin",
+    "os_release": "26.5.2",
+    "arch": "arm64",
+    "opencv": "5.0.0",
+    "opencv_threads": 10,
+    "numpy": "2.5.3"
+  },
+  "registration_sha256": "7742c239bcecd82aa40999be66f94e051fb1c4af6be4aa679c269b89d9041547",
+  "cases_sha256": "6590c178f1b39505b8c8c31749cef241928b036e22e6b1ca1c53269a5ce19aef",
+  "inputs_zip_sha256": "12e304f27c69db0af90c4d432066720b0a8df93d0e476fd3160f00d12755ec33",
+  "receipts_zip_sha256": "50aecbc5991dfa8c6540d6cbd58b686d9cc3170960b0df40e346b84227d449b0",
+  "source_sha256": {
+    "src/dvidia_training/table_capture.py": "631286b70eec12c6a91a19a046a6fbffad231a9663ca68043a68481c005ef6e1",
+    "src/dvidia_training/table_tag_observation.py": "01e9fb63b6382fd1773fb50f14b255120f7326311b4ae7e67cf60178d7d4c1d8",
+    "scripts/generate_tagged_table.py": "fc4deffc5bab595f2e23f222b9f9962267f2c38625382dac0ce7074b2957af64",
+    "scripts/benchmark-table-capture.py": "a8c48492bdc2355270ac12dc08f28222993e30f23215174c78ed351d13855d22"
+  }
+}

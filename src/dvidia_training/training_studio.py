@@ -355,6 +355,8 @@ class TrainingStudioHandler(BaseHTTPRequestHandler):
                     self.respond({'error': 'Frame unavailable.'}, 404)
             elif self.path == '/api/table/state':
                 self.respond(self.server.table.state())
+            elif match := re.fullmatch(r'/api/table/state/([0-9a-f]{32})', self.path):
+                self.respond(self.server.table.state(match.group(1)))
             elif self.path == '/coverage':
                 self.respond(Path(__file__).with_name('coverage_studio.html').read_bytes(), mime='text/html; charset=utf-8')
             elif self.path == '/robot':
@@ -392,6 +394,8 @@ class TrainingStudioHandler(BaseHTTPRequestHandler):
                 source, online, seed = self.train_request()
                 kind = 'prepare' if self.path == '/api/prepare' else 'train'
                 self.respond(self.server.submit(kind, source, online, seed), 202)
+            elif self.path == '/api/table/capture':
+                self.respond(self.server.table.submit_capture(_json(self.body('application/json', JSON_LIMIT))), 202)
             elif self.path in ('/api/table/remember', '/api/table/tidy', '/api/table/preview'):
                 body = _json(self.body('application/json', JSON_LIMIT))
                 self.respond(self.server.table.submit(self.path.rsplit('/', 1)[-1], body), 202)

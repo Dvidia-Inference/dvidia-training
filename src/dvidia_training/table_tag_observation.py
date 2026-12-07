@@ -14,6 +14,7 @@ from .tidy_table_native import SLOTS, TOP_Z
 
 FIT_TAGS = (0, 1, 2, 3)
 CHECK_TAG = 4
+BASE_WITNESS_TAG = 5
 OBJECT_TAGS = {10: "A", 11: "B", 12: "C"}
 MAX_WORLD_ERROR_M = .0015
 MAX_PIXEL_ERROR = 2.
@@ -57,6 +58,9 @@ def _survey(raw, width, height):
             raise ValueError("The survey needs positions for anchor IDs 0 through 4.")
         world = {idx: _corners(_values(centers[str(idx)], (2,), "anchor position"), size)
                  for idx in (*FIT_TAGS, CHECK_TAG)}
+        if "base_witness_center_xy_m" in data:
+            center = _values(data["base_witness_center_xy_m"], (2,), "independent base marker position")
+            world[BASE_WITNESS_TAG] = _corners(center, size)
         fx, fy, cx, cy = _values(data["intrinsics_fx_fy_cx_cy"], (4,), "intrinsics")
         if min(fx, fy) <= 0 or not (0 <= cx < width and 0 <= cy < height):
             raise ValueError("Invalid focal length or principal point.")
@@ -69,13 +73,19 @@ def _survey(raw, width, height):
 
 def import_table_image(image_path, survey_path):
     """Register one recorded PNG, withhold a surveyed tag, and locate three cube tags."""
+    started = perf_counter()
+    observation = import_table_png(_read(image_path, 32 * 1024 * 1024), _read(survey_path, 65536))
+    observation["import_wall_ms"] = (perf_counter() - started) * 1000
+    return observation
+
+
+def import_table_png(raw, survey_raw, *, pixel_digest=False):
+    """Register frozen image and survey bytes. Digest decoded grayscale on request."""
     try:
         import cv2
     except ImportError as exc:
         raise RuntimeError("Install the observations extra to read a tagged camera image.") from exc
     started = perf_counter()
-    raw = _read(image_path, 32 * 1024 * 1024)
-    survey_raw = _read(survey_path, 65536)
     if len(raw) < 33 or raw[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
         raise ValueError("Provide a lossless PNG from the calibrated camera.")
     w, h = struct.unpack_from(">II", raw, 16)
@@ -92,6 +102,8 @@ def import_table_image(image_path, survey_path):
     ids = [] if ids is None else ids.flatten().tolist()
     if len(ids) != len(set(ids)):
         raise ValueError("A tag ID appears more than once in the image.")
+    if BASE_WITNESS_TAG in world and BASE_WITNESS_TAG not in ids:
+        raise ValueError("The independently surveyed robot-base marker (ID 5) is missing.")
     if set(ids) != set(world) | set(OBJECT_TAGS):
         raise ValueError("A reference, check or block tag is missing or unexpected.")
     pixels = {idx: cv2.undistortPoints(points.astype(np.float64), matrix, distortion, P=matrix)
@@ -100,8 +112,8 @@ def import_table_image(image_path, survey_path):
     fit_world = np.concatenate([world[i] for i in FIT_TAGS])
     fit_pixels = np.concatenate([pixels[i] for i in FIT_TAGS])
     hull = cv2.convexHull(fit_world.astype(np.float32))
-    if any(cv2.pointPolygonTest(hull, tuple(xy), False) < 0
-           for xy in [*SLOTS.values(), world[CHECK_TAG].mean(axis=0)]):
+    checks = [points.mean(axis=0) for idx, points in world.items() if idx not in FIT_TAGS]
+    if any(cv2.pointPolygonTest(hull, tuple(xy), False) < 0 for xy in [*SLOTS.values(), *checks]):
         raise ValueError("The fitted anchor frame must surround the work zones and check tag.")
     forward, _ = cv2.findHomography(fit_world, fit_pixels, method=0)
     if forward is None or not np.isfinite(forward).all() or np.linalg.cond(forward) > 1e8:
@@ -119,6 +131,8 @@ def import_table_image(image_path, survey_path):
             raise ValueError("Invalid table camera registration.")
         errors[str(idx)] = {"max_mm": float(max(mm)), "max_px": float(max(px))}
         if max(mm) > MAX_WORLD_ERROR_M * 1000 or max(px) > MAX_PIXEL_ERROR:
+            if idx == BASE_WITNESS_TAG:
+                raise ValueError("The robot-base marker disagrees with the table survey. Check the board and base mounting.")
             raise ValueError(f"Tag {idx} failed the independent table check or anchor fit.")
     # Leave at least the observed anchor-fit discrepancy inside the tested envelope.
     # This margin describes registration agreement, not absolute physical accuracy.
@@ -144,10 +158,15 @@ def import_table_image(image_path, survey_path):
         layout[name], offsets[name], centers[name] = zone, offset.tolist(), center.tolist()
     if len(set(layout.values())) != len(layout):
         raise ValueError("Two blocks map to the same zone.")
-    return {"schema": "dvidia.table-tag-observation/v1", "initial": layout, "offsets_xy": offsets,
+    observation = {"schema": "dvidia.table-tag-observation/v1", "initial": layout, "offsets_xy": offsets,
             "centers_xy_m": centers, "observation_source": "recorded_tagged_png",
             "survey_source": survey["source"], "image_sha256": hashlib.sha256(raw).hexdigest(),
             "survey_sha256": hashlib.sha256(survey_raw).hexdigest(), "registration_errors": errors,
             "fit_anchor_ids": list(FIT_TAGS), "independent_check_id": CHECK_TAG, "envelope_margin_m": margin_m,
             "image_size_px": [w, h], "exposure_age_ms": None,
             "import_wall_ms": (perf_counter() - started) * 1000}
+    if BASE_WITNESS_TAG in world:
+        observation["base_witness"] = {"id": BASE_WITNESS_TAG, **errors[str(BASE_WITNESS_TAG)]}
+    if pixel_digest:
+        observation["pixel_sha256"] = hashlib.sha256(image).hexdigest()
+    return observation

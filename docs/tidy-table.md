@@ -4,12 +4,12 @@ Save a tidy arrangement once and use it as the goal for a simulated PiPER. Three
 
 ## Run locally
 
-Use Python 3.12. Download the wheel, its checksum and the tagged-table example kit from the [v0.2.1 preview release](https://github.com/Dvidia-Inference/dvidia-training/releases/tag/tidy-table-v0.2.1). A native PiPER rollout needs MuJoCo offscreen OpenGL. Reading a tagged photo and previewing moves needs only the observations extra.
+Use Python 3.12. Download the capture preview wheel and `table-demo.zip` from the [Hugging Face release](https://huggingface.co/datasets/Dvidia/piper-table-capture-v01/tree/main). A native PiPER rollout needs MuJoCo offscreen OpenGL. Capturing a table and previewing moves needs only the observations extra.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install './dvidia_training-0.1.3.dev8-py3-none-any.whl[arm,observations]'
+python -m pip install './dvidia_training-0.1.3.dev9-py3-none-any.whl[arm,observations]'
 dvidia-robot-sim fetch piper --output robot-assets
 dvidia-training-studio --table-assets robot-assets
 ```
@@ -29,7 +29,7 @@ The first tidy request allows the exchanged pair. The second asks PiPER to retur
 
 ## Start from a photo
 
-Unzip `tagged-table-kit.zip`. In Studio select **Tagged table photo**, enter the local paths to `reference.png` and `survey.json`, and choose **Remember this table**. Change only the photo to `example.png`. **Preview moves** shows the one planned move, C from buffer to right. **Tidy this table** attempts it in the simulator and saves the native checks. The two example images are generated. For your own table, print `markers.pdf` at actual size and [measure the camera and table](tagged-table.md).
+Unzip the [single-photo example kit](https://github.com/Dvidia-Inference/dvidia-training/releases/download/tidy-table-v0.2.1/tagged-table-kit.zip). In Studio select **Tagged table photo**, enter the local paths to `reference.png` and `survey.json`, and choose **Remember this table**. Change only the photo to `example.png`. **Preview moves** shows the one planned move, C from buffer to right. **Tidy this table** attempts it in the simulator and saves the native checks. The two example images are generated. For your own table, print `markers.pdf` at actual size and [measure the camera and table](tagged-table.md).
 
 ```sh
 dvidia-train table remember --image tagged-table/reference.png --survey tagged-table/survey.json
