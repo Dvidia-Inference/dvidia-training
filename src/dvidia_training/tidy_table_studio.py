@@ -238,7 +238,7 @@ class TableStudio:
     def busy(self):
         return self.future is not None and not self.future.done()
 
-    def state(self):
+    def state(self, requested_capture=None):
         with self.server.lock:
             value = table_state(self.server.directory)
             error = None
@@ -248,6 +248,16 @@ class TableStudio:
                 error = str(failure)[:1500] if failure is not None else None
                 if self.kind == "capture" and failure is None:
                     capture = self.future.result()
+            if requested_capture and (not capture or capture["id"] != requested_capture):
+                # A second tab can start another job before the first tab polls.
+                # The capture worker publishes this file atomically at completion.
+                capture = None
+                path = self.server.directory / "tables" / "captures" / requested_capture / "receipt.json"
+                if path.is_file() and path.resolve().is_relative_to(self.server.directory) and path.stat().st_size <= 128 * 1024:
+                    with path.open() as stream:
+                        stored = json.load(stream)
+                    if stored.get("id") == requested_capture:
+                        capture, error = stored, None
             self.server.refresh()
             other_busy = self.server.robot.busy() or bool(self.server.job and self.server.job["status"] == "running")
             return {**value, "busy": self.busy(), "other_busy": other_busy,

@@ -269,7 +269,7 @@ function errorMessage(message) {
 }
 async function refresh() {
   try {
-    const state = await request('state');
+    const state = await request(requestedCapture ? 'state/' + requestedCapture : 'state');
     connected = true; pending = state.busy || state.other_busy; saved = state.reference;
     if (firstLoad) {
       byId('assets').value = state.assets;

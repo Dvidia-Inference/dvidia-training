@@ -45,6 +45,8 @@ async function test(url, examples, output) {
       assert.equal(run.photo_intake.capture_id,preview.photo_intake.capture_id);
       assert.equal(run.result.success,true);
       assert.equal(run.result.native_score.critical_contact_native_ticks,0);
+      const original = await page.request.get(new URL('/api/table/state/'+preview.photo_intake.capture_id,url).href);
+      assert.equal((await original.json()).capture.record_sha256, preview.photo_intake.capture_record_sha256);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
       await page.screenshot({path:path.join(output,width+'-capture.png'),fullPage:true});
       await selectFrames('shuffled',true);
